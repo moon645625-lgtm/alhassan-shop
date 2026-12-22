@@ -159,6 +159,12 @@ function InventoryWorkspace() {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [showImport,setShowImport]=useState(false);
+  const [importText,setImportText]=useState('');
+  const [importDepartment,setImportDepartment]=useState('أجهزة كهربائية');
+  const [importCategory,setImportCategory]=useState('');
+  const [importPreview,setImportPreview]=useState(null);
+  const [importBusy,setImportBusy]=useState(false);
   const kinds=[['department','قسم'],['category','تصنيف'],['company','شركة'],['product_type','نوع'],['size','مقاس / سعة'],['model','موديل'],['material','خامة'],['burners','عدد الشعلات'],['finish','تشطيب / سطح']];
   const categoryText=(form.category||'').toLowerCase();
   const isStove=/بوتجاز|غاز|موقد/.test(categoryText);
@@ -230,6 +236,73 @@ function InventoryWorkspace() {
     setBusy(false);
     setForm(emptyForm);setNameManual(false);setEditing(null);setNotice('تم حفظ الصنف.');await load();
   }
+
+  const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
+  function cleanImportedLine(raw){
+    let s=String(raw||'').replace(/^\\s*(?:[-*•▪]+\\s*)?/,'').trim();
+    if(!s)return '';
+    // Remove leading price/currency or a standalone numeric list/price prefix only.
+    s=s.replace(/^\\s*(?:(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)?\\s*[-:.)،]+\\s*/i,'');
+    s=s.replace(/^\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*/i,'');
+    // Trailing numbers are removed only when clearly marked as a price.
+    s=s.replace(/\\s*(?:[-–—|:،]\\s*)?(?:السعر\\s*:?\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*$/i,'');
+    s=s.replace(/\\s+/g,' ').replace(/^[\\s,،:;؛|–—-]+|[\\s,،:;؛|–—-]+$/g,'').trim();
+    if(!s)return '';
+    const low=s.toLocaleLowerCase('ar');
+    const skipPatterns=[
+      /^(?:اسماء المنتجات|قائمة المنتجات|المنتجات|المخزون|عروض|عرض خاص|خصومات|خصم|اعلان|إعلان|تابعونا|للطلب|للحجز|للتواصل|اتصل بنا|العنوان|الموقع|فرعنا|فروعنا|مطلوب|متاح الآن|شكرا|شكرًا)\\b/,
+      /(?:عرض لفترة محدودة|الحق العرض|خصم يصل|اطلب الآن|اطلب الان|متوفر لدينا|زورونا|تابعونا|صفحتنا|واتساب|whatsapp|facebook|instagram|www\\.|https?:)/i,
+      /(?:تليفون|تلفون|هاتف|موبايل|للاتصال|للتواصل|العنوان|شارع|منطقة|محافظة|قطعة|بلوك|عمارة|بجوار|أمام|امام)\\s*[:：-]?/i,
+      /(?:^|\\s)(?:01[0125]\\d{8}|\\+?20\\s?1[0125]\\d{8}|\\d{8,})$/
+    ];
+    if(skipPatterns.some(re=>re.test(s)))return '';
+    if(/^(?:القسم|التصنيف|اسم الصنف|اسم المنتج|السعر|الكمية|ملاحظات)\\s*[:：]?$/i.test(s))return '';
+    if(s.length<2||s.length>180)return '';
+    // Phone-like strings and address-only lines are not product names.
+    if(/(?:^|\\s)(?:01[0125]\\d{8}|\\+?20\\s?1[0125]\\d{8})(?:\\s|$)/.test(s))return '';
+    if(/^(?:الكويت|القاهرة|الجيزة|حولي|الفروانية|العاصمة|شارع|قطعة|منطقة)\\b/i.test(s))return '';
+    return s;
+  }
+  function buildImportPreview(){
+    setError('');setNotice('');
+    if(!importDepartment.trim())return setError('اختر القسم أولاً.');
+    if(!importCategory.trim())return setError('اكتب أو اختر التصنيف أولاً.');
+    const cleaned=importText.split(/\\r?\\n/).map(cleanImportedLine).filter(Boolean);
+    const unique=new Map();
+    cleaned.forEach(name=>{const key=normalizeProductName(name);if(key&&!unique.has(key))unique.set(key,name);});
+    const existing=new Set(items.filter(x=>(x.department||'غير مصنف')===importDepartment.trim()&&(x.category||x.cat||'')===importCategory.trim()).map(x=>normalizeProductName(x.name)));
+    const additions=[...unique.entries()].filter(([key])=>!existing.has(key)).map(([,name])=>name);
+    const ignored=cleaned.length-unique.size + (unique.size-additions.length);
+    setImportPreview({additions,ignored,totalLines:importText.split(/\\r?\\n/).length});
+  }
+  async function confirmImport(){
+    if(!importPreview||!importPreview.additions.length)return;
+    setImportBusy(true);setError('');setNotice('');
+    const rows=importPreview.additions.map(name=>({name,department:importDepartment.trim(),category:importCategory.trim(),cat:importCategory.trim(),qty:0,buy:null,sell:null}));
+    try{
+      // Recheck existing names immediately before insert to avoid importing duplicates added since preview.
+      const {data:latest,error:readError}=await supabase.from('stock').select('name,department,category,cat').eq('department',importDepartment.trim()).eq('category',importCategory.trim());
+      if(readError)throw readError;
+      const latestNames=new Set((latest||[]).map(x=>normalizeProductName(x.name)));
+      const safeRows=rows.filter(x=>!latestNames.has(normalizeProductName(x.name)));
+      if(safeRows.length){
+        const {error:insertError}=await supabase.from('stock').insert(safeRows);
+        if(insertError)throw insertError;
+      }
+      const optionRows=[
+        {kind:'department',department:null,category:null,value:importDepartment.trim()},
+        {kind:'category',department:importDepartment.trim(),category:null,value:importCategory.trim()}
+      ];
+      const missing=optionRows.filter(o=>!options.some(x=>x.kind===o.kind&&x.value===o.value&&(!o.department||x.department===o.department)));
+      for(const option of missing){
+        const {error:optionError}=await supabase.from('inventory_options').insert(option);
+        if(optionError&&optionError.code!=='23505')throw optionError;
+      }
+      setNotice('تم استيراد '+safeRows.length+' صنف. تم تجاهل '+(importPreview.ignored+rows.length-safeRows.length)+' اسم مكرر.');
+      setImportText('');setImportPreview(null);setShowImport(false);await load();
+    }catch(err){setError(err?.message||'تعذر استيراد الأصناف. لم يتم حذف أي بيانات.');}
+    finally{setImportBusy(false);}
+  }
   function editItem(x){
     setEditing(x.id);setNameManual(true);
     setForm({name:x.name||'',department:x.department||'',category:x.category||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
@@ -251,6 +324,23 @@ function InventoryWorkspace() {
   });
   return <section className="empty-panel inventory-workspace">
     <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>الحقول مفتوحة للكتابة، ويمكن إضافة أي قيمة جديدة دون التقيد بقائمة جاهزة.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
+    <div className="inventory-import-toolbar"><button type="button" className="primary" onClick={()=>{setShowImport(v=>!v);setImportPreview(null);setImportDepartment(activeDepartment==='غير مصنف'?'غير مصنف':activeDepartment);setImportCategory('');setError('');}}>{showImport?'إغلاق الاستيراد':'استيراد أسماء منتجات'}</button></div>
+    {showImport&&<section className="inventory-option-panel inventory-import-panel">
+      <h3>استيراد أسماء منتجات من قائمة</h3>
+      <p className="muted">كل سطر صالح يتحول إلى صنف مستقل. لا يتم الحفظ قبل مراجعة المعاينة والضغط على تأكيد الاستيراد.</p>
+      <div className="inventory-form-grid">
+        <label>القسم<select value={importDepartment} onChange={e=>{setImportDepartment(e.target.value);setImportPreview(null);}}>{departments.map(d=><option key={d} value={d}>{d}</option>)}</select></label>
+        <label>التصنيف<input list="import-categories" value={importCategory} onChange={e=>{setImportCategory(e.target.value);setImportPreview(null);}} placeholder="اختر أو اكتب التصنيف"/><datalist id="import-categories">{[...new Set([...vals('category',importDepartment),...items.filter(x=>x.department===importDepartment).map(x=>x.category||x.cat).filter(Boolean)])].map(v=><option key={v}>{v}</option>)}</datalist></label>
+      </div>
+      <label>قائمة المنتجات — اسم واحد في كل سطر<textarea rows="10" value={importText} onChange={e=>{setImportText(e.target.value);setImportPreview(null);}} placeholder={'ثلاجة شارب 16 قدم ديجيتال\nغسالة ميديا 10 كيلو فوق أوتوماتيك\nبوتجاز كريازي 5 شعلة 60×90'} /></label>
+      <div className="inventory-actions"><button type="button" className="primary" onClick={buildImportPreview}>عرض المعاينة</button></div>
+      {importPreview&&<div className="inventory-import-preview">
+        <h4>معاينة الاستيراد</h4>
+        <div className="inventory-import-counts"><b>سيتم إضافة: {importPreview.additions.length} صنف</b><b>سيتم تجاهل المكرر: {importPreview.ignored} اسم</b></div>
+        {importPreview.additions.length?<div className="data-list">{importPreview.additions.slice(0,100).map((name,i)=><div className="data-row" key={i}><span>{name}</span><small>الكمية 0 · الأسعار فارغة</small></div>)}{importPreview.additions.length>100&&<p className="muted">يتم عرض أول 100 اسم فقط.</p>}</div>:<p className="muted">لا توجد أسماء جديدة صالحة للإضافة.</p>}
+        <div className="inventory-actions"><button type="button" className="primary" disabled={importBusy||!importPreview.additions.length} onClick={confirmImport}>{importBusy?'جارٍ الاستيراد...':'تأكيد الاستيراد وحفظ الأصناف'}</button><button type="button" className="refresh-button" disabled={importBusy} onClick={()=>setImportPreview(null)}>إلغاء المعاينة</button></div>
+      </div>}
+    </section>}
     <div className="inventory-tabs" role="tablist">{departments.map(dept=><button type="button" key={dept} className={activeDepartment===dept?'active':''} onClick={()=>{setActiveDepartment(dept);setCategoryFilter('');}}>{dept}</button>)}</div>
     <div className="inventory-filters">
       <label>بحث في الأصناف<input value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder="ابحث بالاسم أو الشركة أو الموديل..."/></label>
