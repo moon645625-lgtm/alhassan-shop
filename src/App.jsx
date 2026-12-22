@@ -149,6 +149,7 @@ function InventoryWorkspace() {
   const [optionKind,setOptionKind]=useState('department');
   const [optionValue,setOptionValue]=useState('');
   const [optionDepartment,setOptionDepartment]=useState('');
+  const [optionCategory,setOptionCategory]=useState('');
   const [editing,setEditing]=useState(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -165,8 +166,9 @@ function InventoryWorkspace() {
     setError('');setNotice('');
     const value=optionValue.trim(); if(!value)return setError('اكتب القيمة الجديدة.');
     if(optionKind!=='department'&&!optionDepartment.trim())return setError('اختر القسم أولاً.');
+    if(['product_type','material','company','size'].includes(optionKind)&&!optionCategory.trim())return setError('اختر التصنيف المرتبط أولاً.');
     setBusy(true);
-    const {error:e}=await supabase.from('inventory_options').insert({kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,value});
+    const {error:e}=await supabase.from('inventory_options').insert({kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,category:['product_type','material','company','size'].includes(optionKind)?optionCategory||null:null,value});
     setBusy(false);if(e){setError(e.message);return;}setOptionValue('');setNotice('تمت إضافة القيمة.');await load();
   }
   async function deleteOption(o){
@@ -191,7 +193,7 @@ function InventoryWorkspace() {
     <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>أضف أقسامًا وتصنيفات وأنواعًا وقوالب جديدة من داخل التطبيق.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
     <div className="inventory-option-panel"><h3>إضافة قيمة للقوائم</h3><div className="inventory-option-form">
       <label>نوع القيمة<select value={optionKind} onChange={e=>setOptionKind(e.target.value)}>{kinds.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-      {optionKind!=='department'&&<label>القسم المرتبط<input list="inventory-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="inventory-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}
+      {optionKind!=='department'&&<label>القسم المرتبط<input list="inventory-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="inventory-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}{['product_type','material','company','size'].includes(optionKind)&&<label>التصنيف المرتبط<input list="inventory-categories" value={optionCategory} onChange={e=>setOptionCategory(e.target.value)} placeholder="اختر أو اكتب تصنيفًا"/><datalist id="inventory-categories">{vals('category',optionDepartment).map(v=><option key={v}>{v}</option>)}</datalist></label>}
       <label>الاسم الجديد<input value={optionValue} onChange={e=>setOptionValue(e.target.value)} placeholder="اكتب اسمًا جديدًا"/></label><button className="primary" disabled={busy} onClick={addOption}>إضافة {kinds.find(x=>x[0]===optionKind)?.[1]}</button>
     </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(x=>x[0]===o.kind)?.[1]}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div>
     <form className="inventory-product-form" onSubmit={saveItem}><h3>{editing?'تعديل صنف':'إضافة صنف جديد'}</h3>
