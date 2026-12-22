@@ -96,8 +96,20 @@ async function deleteInvoiceProduct(iv,product){
  try{
   let r=await supabase.from('invoice_items').delete().eq('id',product.id);if(r.error)throw r.error;
   const nextItem=nextProducts.map(x=>x.product_name).join('، ');
-  r=await supabase.from('invoices').update({item:nextItem,price:nextTotal,remain:Math.max(0,Number(iv.remain||0)-(Number(iv.price||0)-nextTotal))}).eq('id',iv.id);if(r.error)throw r.error;
-  N('تم حذف المنتج وتحديث إجمالي الفاتورة.');await load();
+  const nextRemain=Number(Math.max(0,nextTotal-Number(iv.down||0)).toFixed(2));
+  r=await supabase.from('invoices').update({item:nextItem,price:nextTotal,remain:nextRemain}).eq('id',iv.id);if(r.error)throw r.error;
+  const unpaid=selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)&&!p.done);
+  const oldSchedule=unpaid.reduce((sum,p)=>sum+Number(p.amt||0),0);
+  let left=nextRemain;
+  for(let index=0;index<unpaid.length;index++){
+   const p=unpaid[index];
+   const adjusted=index===unpaid.length-1?Number(left.toFixed(2)):Number((oldSchedule>0?nextRemain*Number(p.amt||0)/oldSchedule:0).toFixed(2));
+   if(adjusted<=0){r=await supabase.from('installments').delete().eq('id',p.id);}
+   else{r=await supabase.from('installments').update({amt:adjusted}).eq('id',p.id);}
+   if(r.error)throw r.error;
+   left=Number((left-adjusted).toFixed(2));
+  }
+  N('تم حذف المنتج وتحديث إجمالي الفاتورة والأقساط المتبقية.');await load();
  }catch(err){E(err.message||'تعذر حذف المنتج.')}finally{B(false)}
 }
 
