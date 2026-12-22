@@ -115,7 +115,7 @@ return <section className="empty-panel customers-workspace" dir="rtl">
    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><b style={{color:'#1d4ed8'}}>القسط القادم</b><span style={{...mutedStyle,color:nextPayment.due_date<today()?'#b91c1c':'#475569'}}>{nextPayment.due_date<today()?'متأخر':'موعد الاستحقاق'}</span></div>
    <div style={{fontSize:30,fontWeight:800,margin:'10px 0 4px'}}>{fmt(nextPayment.amt)} جنيه</div>
    <div style={{color:'#475569',marginBottom:13}}>{dateLabel(nextPayment.due_date)} · {nextInvoice.item}</div>
-   <button type="button" disabled={busy} onClick={()=>collect(nextInvoice,nextPayment)} style={{...primaryStyle,width:'100%',fontSize:17,padding:16,opacity:busy?.65:1}}>تسجيل دفع القسط</button>
+   <button type="button" disabled={busy} onClick={()=>collect(nextInvoice,nextPayment)} style={{...primaryStyle,width:'100%',fontSize:17,padding:16,opacity:busy ? 0.65 : 1}}>تسجيل دفع القسط</button>
   </div>:<div style={{...cardStyle,marginBottom:16,color:'#15803d'}}>لا توجد أقساط غير مدفوعة على هذا العميل.</div>}
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0 12px'}}><h3 style={{margin:0}}>فواتير العميل</h3><span style={mutedStyle}>{detailRows.length} فاتورة</span></div>
   {detailRows.length?detailRows.map(iv=><article key={iv.id} style={{...cardStyle,marginBottom:10,padding:0,overflow:'hidden'}}>
