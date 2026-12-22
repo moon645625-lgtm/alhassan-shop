@@ -7,20 +7,24 @@ const daysLate=s=>Math.max(0,Math.floor((new Date(today()+'T00:00:00')-new Date(
 const addMonth=(s,n)=>{const d=new Date(s+'T12:00:00'),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)};
 
 export default function CustomersWorkspace({supabase}){
-const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[search,Q]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[invoiceItems,II]=useState([]),[search,Q]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
 const[customer,F]=useState({name:'',phone:'',address:'',national_id:''});
-const[plan,P]=useState({customer_id:'',item:'',price:'',down:'0',months:'12',monthly:'',first_due_date:today()});
+const[plan,P]=useState({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});
+const[products,PR]=useState([{name:'',price:''}]);
+const invoiceTotal=products.reduce((sum,x)=>sum+Number(x.price||0),0);
+const remainingAfterDown=Math.max(0,invoiceTotal-Number(plan.down||0));
 const[history,H]=useState([{amount:'',date:today()}]);
 
 async function load(){
  E('');
- const[a,b,c]=await Promise.all([
+ const[a,b,c,d]=await Promise.all([
   supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),
   supabase.from('invoices').select('id,customer_id,item,price,down,remain,months,monthly').order('id',{ascending:false}),
-  supabase.from('installments').select('id,invoice_id,n,amt,due_date,done').order('due_date')
+  supabase.from('installments').select('id,invoice_id,n,amt,due_date,done').order('due_date'),
+  supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id')
  ]);
- if(a.error||b.error||c.error){E(a.error?.message||b.error?.message||c.error?.message);return}
- C(a.data||[]);I(b.data||[]);S(c.data||[]);
+ if(a.error||b.error||c.error||d.error){E(a.error?.message||b.error?.message||c.error?.message||d.error.message);return}
+ C(a.data||[]);I(b.data||[]);S(c.data||[]);II(d.data||[]);
 }
 useEffect(()=>{load()},[]);
 
@@ -48,26 +52,55 @@ async function saveCustomer(e){
 }
 async function savePlan(e){
  e.preventDefault();E('');N('');
- const price=Number(plan.price),down=Number(plan.down||0),months=Number(plan.months),monthly=Number(plan.monthly);
+ const price=Number(invoiceTotal.toFixed(2)),down=Number(plan.down||0),months=Number(plan.months),monthly=Number(plan.monthly);
  const old=history.filter(x=>x.amount!=='').map(x=>({amt:Number(x.amount),date:x.date}));
- const oldTotal=old.reduce((s,x)=>s+x.amt,0);
+ const oldTotal=old.reduce((sum,x)=>sum+x.amt,0);
  if(!plan.customer_id)return E('اختر العميل.');
- if(!plan.item.trim())return E('اكتب الصنف.');
- if(!(price>0)||down<0||down>price)return E('راجع السعر والمقدم.');
+ if(!products.length||products.some(x=>!x.name.trim()||!(Number(x.price)>0)))return E('أدخل اسم وسعر كل منتج.');
+ if(!(price>0)||down<0||down>price)return E('راجع إجمالي المنتجات والمقدم.');
  if(!Number.isInteger(months)||months<1||!(monthly>0)||!plan.first_due_date||monthly*months+0.005<price-down)return E('راجع عدد الشهور وقيمة القسط؛ إجمالي الأقساط يجب أن يغطي المتبقي بعد المقدم.');
  if(old.some(x=>!(x.amt>0)||!x.date)||oldTotal>price-down)return E('راجع الدفعات القديمة؛ مجموعها لا يتجاوز المتبقي بعد المقدم.');
  B(true);
  try{
   const remain=Number((price-down-oldTotal).toFixed(2));
-  const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:plan.item.trim(),price,down,remain,months,monthly}).select('id').single();
+  const legacyItem=products.map(x=>x.name.trim()).join('، ');
+  const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:legacyItem,price,down,remain,months,monthly}).select('id').single();
   if(ie)throw ie;
+  const lineRows=products.map(x=>({invoice_id:iv.id,product_name:x.name.trim(),price:Number(x.price)}));
+  const{error:lineError}=await supabase.from('invoice_items').insert(lineRows);if(lineError)throw lineError;
   const oldRows=old.map((x,i)=>({invoice_id:iv.id,n:-(i+1),amt:x.amt,due_date:x.date,done:true}));
   let left=price-down-oldTotal;const schedule=[];
   for(let n=1;n<=months&&left>0;n++){const amt=Number(Math.min(monthly,left).toFixed(2));schedule.push({invoice_id:iv.id,n,amt,due_date:addMonth(plan.first_due_date,n-1),done:false});left=Number((left-amt).toFixed(2))}
   if(oldRows.length||schedule.length){const{error}=await supabase.from('installments').insert([...oldRows,...schedule]);if(error)throw error}
-  P({customer_id:'',item:'',price:'',down:'0',months:'12',monthly:'',first_due_date:today()});H([{amount:'',date:today()}]);SP(false);N('تم حفظ التقسيط والأقساط.');await load();
+  P({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});PR([{name:'',price:''}]);H([{amount:'',date:today()}]);SP(false);N('تم حفظ التقسيط وبنود الفاتورة والأقساط.');await load();
  }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
 }
+async function deleteInvoice(iv){
+ if(!window.confirm('تأكيد حذف الفاتورة رقم '+iv.id+'؟ سيتم حذف الأقساط وبنود المنتجات التابعة لها.'))return;
+ B(true);E('');N('');
+ try{
+  let r=await supabase.from('installments').delete().eq('invoice_id',iv.id);if(r.error)throw r.error;
+  r=await supabase.from('invoice_items').delete().eq('invoice_id',iv.id);if(r.error)throw r.error;
+  r=await supabase.from('invoices').delete().eq('id',iv.id);if(r.error)throw r.error;
+  N('تم حذف الفاتورة.');OI(null);await load();
+ }catch(err){E(err.message||'تعذر حذف الفاتورة.')}finally{B(false)}
+}
+async function deleteInvoiceProduct(iv,product){
+ if(!window.confirm('تأكيد حذف المنتج «'+product.product_name+'» من الفاتورة؟'))return;
+ const paid=selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)&&p.done).reduce((sum,p)=>sum+Number(p.amt||0),0);
+ if(paid>0)return E('لا يمكن حذف منتج من فاتورة تم تسجيل تحصيلات عليها؛ احذف الفاتورة المكررة بالكامل أو راجع الرصيد أولاً.');
+ const nextProducts=invoiceItems.filter(x=>String(x.id)!==String(product.id)&&String(x.invoice_id)===String(iv.id));
+ const nextTotal=Number(nextProducts.reduce((sum,x)=>sum+Number(x.price||0),0).toFixed(2));
+ if(!(nextTotal>0))return E('لا يمكن حذف آخر منتج؛ احذف الفاتورة بالكامل بدلاً من ذلك.');
+ B(true);E('');N('');
+ try{
+  let r=await supabase.from('invoice_items').delete().eq('id',product.id);if(r.error)throw r.error;
+  const nextItem=nextProducts.map(x=>x.product_name).join('، ');
+  r=await supabase.from('invoices').update({item:nextItem,price:nextTotal,remain:Math.max(0,Number(iv.remain||0)-(Number(iv.price||0)-nextTotal))}).eq('id',iv.id);if(r.error)throw r.error;
+  N('تم حذف المنتج وتحديث إجمالي الفاتورة.');await load();
+ }catch(err){E(err.message||'تعذر حذف المنتج.')}finally{B(false)}
+}
+
 async function collect(iv,p){
  const raw=window.prompt('قيمة التحصيل الآن (المستحق '+fmt(p.amt)+' جنيه)',String(p.amt));
  if(raw===null)return;
@@ -90,7 +123,7 @@ const cardStyle={background:'#fff',border:'1px solid #e5e7eb',borderRadius:16,pa
 const primaryStyle={background:'#1d4ed8',color:'#fff',border:0,borderRadius:12,padding:'13px 18px',fontWeight:700,cursor:'pointer'};
 const mutedStyle={color:'#64748b',fontSize:13};
 const statBox={...cardStyle,padding:14,minWidth:0};
-const detailRows=selected?selected.inv.map(iv=>({...iv,payments:selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))})):[];
+const detailRows=selected?selected.inv.map(iv=>({...iv,products:invoiceItems.filter(x=>String(x.invoice_id)===String(iv.id)),payments:selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))})):[];
 const nextPayment=selected?.next;
 const nextInvoice=nextPayment?selected.inv.find(iv=>String(iv.id)===String(nextPayment.invoice_id)):null;
 
@@ -98,7 +131,7 @@ return <section className="empty-panel customers-workspace" dir="rtl">
  <div className="section-heading"><div><h2>إدارة العملاء والأقساط</h2><p>بيانات العملاء، أرصدة التقسيط والتحصيل.</p></div><button className="refresh-button" onClick={load}>تحديث البيانات</button></div>
  <div className="inventory-actions"><button className="primary" type="button" onClick={()=>{SCF(v=>!v);SP(false);E('')}}>+ إضافة عميل</button><button className="primary" type="button" onClick={()=>{SP(v=>!v);SCF(false);E('')}}>+ عملية تقسيط جديدة</button></div>
  {showCustomer&&<form className="inventory-option-panel" onSubmit={saveCustomer}><h3>بيانات العميل</h3><div className="inventory-form-grid"><label>اسم العميل<input required value={customer.name} onChange={e=>F(v=>({...v,name:e.target.value}))}/></label><label>رقم التليفون<input type="tel" value={customer.phone} onChange={e=>F(v=>({...v,phone:e.target.value}))}/></label><label>العنوان<input value={customer.address} onChange={e=>F(v=>({...v,address:e.target.value}))}/></label><label>الرقم القومي<input inputMode="numeric" maxLength="14" value={customer.national_id} onChange={e=>F(v=>({...v,national_id:e.target.value}))}/></label></div><button className="primary" disabled={busy}>حفظ العميل</button></form>}
- {showPlan&&<form className="inventory-option-panel" onSubmit={savePlan}><h3>عملية تقسيط لعميل موجود</h3><div className="inventory-form-grid"><label>العميل<select required value={plan.customer_id} onChange={e=>P(v=>({...v,customer_id:e.target.value}))}><option value="">اختر العميل</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone||'بدون تليفون'}</option>)}</select></label><label>الصنف<input required value={plan.item} onChange={e=>P(v=>({...v,item:e.target.value}))}/></label><label>إجمالي السعر<input required type="number" min="0.01" step="0.01" value={plan.price} onChange={e=>P(v=>({...v,price:e.target.value}))}/></label><label>المقدم<input type="number" min="0" step="0.01" value={plan.down} onChange={e=>P(v=>({...v,down:e.target.value}))}/></label><label>عدد الشهور<input required type="number" min="1" step="1" value={plan.months} onChange={e=>P(v=>({...v,months:e.target.value}))}/></label><label>قيمة القسط<input required type="number" min="0.01" step="0.01" value={plan.monthly} onChange={e=>P(v=>({...v,monthly:e.target.value}))}/></label><label>تاريخ أول قسط<input required type="date" value={plan.first_due_date} onChange={e=>P(v=>({...v,first_due_date:e.target.value}))}/></label></div><div className="inventory-option-panel"><h3>أقساط قديمة مدفوعة من الدفتر (اختياري)</h3><p className="muted">سجل كل دفعة قديمة بقيمتها وتاريخها، وسيتم خصمها من الرصيد.</p>{history.map((x,i)=><div className="inventory-form-grid" key={i}><label>قيمة الدفعة<input type="number" min="0.01" step="0.01" value={x.amount} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,amount:e.target.value}:v))}/></label><label>تاريخ الدفع<input type="date" value={x.date} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,date:e.target.value}:v))}/></label><button type="button" className="refresh-button" onClick={()=>H(a=>a.filter((_,n)=>n!==i))}>حذف الدفعة</button></div>)}<button type="button" className="refresh-button" onClick={()=>H(a=>[...a,{amount:'',date:today()}])}>+ إضافة دفعة قديمة</button></div><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':'حفظ التقسيط والأقساط'}</button></form>}
+ {showPlan&&<form className="inventory-option-panel" onSubmit={savePlan}><h3>عملية تقسيط لعميل موجود</h3><div className="inventory-form-grid"><label>العميل<select required value={plan.customer_id} onChange={e=>P(v=>({...v,customer_id:e.target.value}))}><option value="">اختر العميل</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone||'بدون تليفون'}</option>)}</select></label><div style={{gridColumn:'1/-1'}}><h3>منتجات الفاتورة</h3>{products.map((product,index)=><div className="inventory-form-grid" key={index}><label>اسم المنتج<input required value={product.name} onChange={e=>PR(list=>list.map((x,i)=>i===index?{...x,name:e.target.value}:x))}/></label><label>سعر المنتج<input required type="number" min="0.01" step="0.01" value={product.price} onChange={e=>PR(list=>list.map((x,i)=>i===index?{...x,price:e.target.value}:x))}/></label><button type="button" className="refresh-button" disabled={products.length===1} onClick={()=>PR(list=>list.filter((_,i)=>i!==index))}>حذف المنتج</button></div>)}<button type="button" className="refresh-button" onClick={()=>PR(list=>[...list,{name:'',price:''}])}>+ إضافة منتج آخر</button></div><label>إجمالي الفاتورة<input readOnly value={fmt(invoiceTotal)+' جنيه'} /></label><label>المقدم<input type="number" min="0" step="0.01" value={plan.down} onChange={e=>P(v=>({...v,down:e.target.value}))}/></label><label>المتبقي<input readOnly value={fmt(remainingAfterDown)+' جنيه'}/></label><label>عدد الشهور<input required type="number" min="1" step="1" value={plan.months} onChange={e=>P(v=>({...v,months:e.target.value}))}/></label><label>قيمة القسط<input required type="number" min="0.01" step="0.01" value={plan.monthly} onChange={e=>P(v=>({...v,monthly:e.target.value}))}/></label><label>تاريخ أول قسط<input required type="date" value={plan.first_due_date} onChange={e=>P(v=>({...v,first_due_date:e.target.value}))}/></label></div><div className="inventory-option-panel"><h3>أقساط قديمة مدفوعة من الدفتر (اختياري)</h3><p className="muted">سجل كل دفعة قديمة بقيمتها وتاريخها، وسيتم خصمها من الرصيد.</p>{history.map((x,i)=><div className="inventory-form-grid" key={i}><label>قيمة الدفعة<input type="number" min="0.01" step="0.01" value={x.amount} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,amount:e.target.value}:v))}/></label><label>تاريخ الدفع<input type="date" value={x.date} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,date:e.target.value}:v))}/></label><button type="button" className="refresh-button" onClick={()=>H(a=>a.filter((_,n)=>n!==i))}>حذف الدفعة</button></div>)}<button type="button" className="refresh-button" onClick={()=>H(a=>[...a,{amount:'',date:today()}])}>+ إضافة دفعة قديمة</button></div><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':'حفظ التقسيط والأقساط'}</button></form>}
  {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
  {selected?<>
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 16px'}}><button className="refresh-button" onClick={()=>{SC(null);OI(null);E('');N('')}}>← العودة لقائمة العملاء</button><span style={mutedStyle}>ملف العميل</span></div>
@@ -120,9 +153,11 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0 12px'}}><h3 style={{margin:0}}>فواتير العميل</h3><span style={mutedStyle}>{detailRows.length} فاتورة</span></div>
   {detailRows.length?detailRows.map(iv=><article key={iv.id} style={{...cardStyle,marginBottom:10,padding:0,overflow:'hidden'}}>
    <button type="button" onClick={()=>OI(v=>String(v)===String(iv.id)?null:String(iv.id))} style={{width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:16,border:0,background:'#fff',textAlign:'right',cursor:'pointer',color:'#0f172a'}}>
-    <span><b style={{display:'block',fontSize:16}}>{iv.item||'فاتورة بدون اسم صنف'}</b><small style={{color:'#64748b'}}>الإجمالي {fmt(iv.price)} ج · المقدم {fmt(iv.down)} ج · القسط {fmt(iv.monthly)} ج</small></span><span style={{fontSize:20,color:'#64748b'}}>{String(openInvoice)===String(iv.id)?'−':'+'}</span>
+    <span><b style={{display:'block',fontSize:16}}>فاتورة رقم {iv.id}</b><small style={{color:'#64748b'}}>الإجمالي {fmt(iv.price)} ج · المقدم {fmt(iv.down)} ج · القسط {fmt(iv.monthly)} ج</small></span><span style={{fontSize:20,color:'#64748b'}}>{String(openInvoice)===String(iv.id)?'−':'+'}</span>
    </button>
    {String(openInvoice)===String(iv.id)&&<div style={{padding:'0 14px 14px',borderTop:'1px solid #e5e7eb'}}>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',padding:'12px 2px'}}><b>منتجات الفاتورة</b><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoice(iv)}>حذف الفاتورة</button></div>
+    {iv.products.length?iv.products.map(product=><div key={product.id} style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',padding:'8px 10px',marginBottom:6,background:'#f8fafc',borderRadius:9}}><span>{product.product_name}</span><b>{fmt(product.price)} ج</b><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoiceProduct(iv,product)}>حذف المنتج</button></div>):<p style={mutedStyle}>لا توجد بنود مفصلة لهذه الفاتورة القديمة.</p>}
     <div style={{display:'flex',gap:14,flexWrap:'wrap',padding:'12px 2px',fontSize:13,color:'#475569'}}><span>إجمالي الفاتورة: <b>{fmt(iv.price)} ج</b></span><span>المقدم: <b>{fmt(iv.down)} ج</b></span><span>قيمة القسط: <b>{fmt(iv.monthly)} ج</b></span><span>المتبقي: <b>{fmt(iv.remain)} ج</b></span></div>
     {iv.payments.length?iv.payments.map(p=>{
      const late=!p.done&&p.due_date<today(),upcoming=!p.done&&!late;
