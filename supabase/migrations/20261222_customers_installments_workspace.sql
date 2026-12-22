@@ -21,6 +21,11 @@ grant select,insert,update,delete on table public.customers,public.invoices,publ
 do $$
 declare s record;
 begin
- for s in select sequence_schema,sequence_name from information_schema.sequences where sequence_schema='public' and sequence_name in ('customers_id_seq','invoices_id_seq','installments_id_seq')
- loop execute format('grant usage,select on sequence %I.%I to authenticated',s.sequence_schema,s.sequence_name); end loop;
+ for s in
+  select pg_get_serial_sequence('public.customers','id') as seq
+  union all select pg_get_serial_sequence('public.invoices','id')
+  union all select pg_get_serial_sequence('public.installments','id')
+ loop
+  if s.seq is not null then execute format('grant usage,select on sequence %s to authenticated',s.seq); end if;
+ end loop;
 end $$;
