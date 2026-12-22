@@ -27,3 +27,14 @@
 .inventory-option-panel,.inventory-product-form{margin-top:18px;padding:18px;border:1px solid #e2e8f0;border-radius:13px;background:#f8fafc}.inventory-option-panel h3,.inventory-product-form h3{margin:0 0 14px}.inventory-option-form,.inventory-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}.inventory-workspace label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}.inventory-workspace input,.inventory-workspace select{width:100%;min-width:0;border:1px solid #dbe2ec;border-radius:9px;padding:10px;background:white;font:inherit}.inventory-product-form>label{margin-bottom:12px}.inventory-option-list,.inventory-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.inventory-chip{display:flex;align-items:center;gap:8px;background:#eaf0fa;border-radius:20px;padding:5px 10px;font-size:12px}.inventory-chip button{border:0;background:transparent;color:#b91c1c;cursor:pointer}.inventory-actions button{padding:7px 10px}@media(max-width:700px){.inventory-option-form,.inventory-form-grid{grid-template-columns:1fr}.inventory-actions{flex-wrap:wrap}}
 
 .inventory-form-grid{grid-template-columns:repeat(3,minmax(0,1fr));}.inventory-product-form .final-product-name{display:flex;flex-direction:column;gap:7px;margin-top:16px;font-weight:800}.inventory-product-form .final-product-name input{font-size:16px;background:#fff}.inventory-product-form input[list]{background-color:#fff}@media(max-width:760px){.inventory-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.inventory-form-grid{grid-template-columns:1fr}}
+
+.inventory-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 14px}
+.inventory-tabs button{border:1px solid #dbe2ec;background:#fff;color:#334155;border-radius:10px;padding:10px 15px;font:inherit;font-weight:700;cursor:pointer}
+.inventory-tabs button.active{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.inventory-filters{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin:12px 0 18px}
+.inventory-filters label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700}
+.inventory-filters input,.inventory-filters select{width:100%;border:1px solid #dbe2ec;border-radius:9px;padding:10px;background:#fff;font:inherit}
+.inventory-list-heading{margin-top:22px}
+.inventory-list-heading h3{margin:0 0 4px}
+.inventory-list-heading p{margin:0;color:#718096;font-size:12px}
+@media(max-width:600px){.inventory-filters{grid-template-columns:1fr}.inventory-tabs{display:grid;grid-template-columns:1fr 1fr}.inventory-tabs button{padding:9px 6px;font-size:13px}}
