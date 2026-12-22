@@ -143,9 +143,11 @@ function InvoiceWorkspace({ mode }) {
 
 
 function InventoryWorkspace() {
+  const emptyForm={name:'',department:'',category:'',company:'',product_type:'',size:'',model:'',material:'',burners:'',finish:'',specifications:'',qty:'0',buy:'',sell:''};
   const [items,setItems]=useState([]);
   const [options,setOptions]=useState([]);
-  const [form,setForm]=useState({name:'',department:'',category:'',product_type:'',material:'',company:'',size:'',qty:'0',buy:'0',sell:'0'});
+  const [form,setForm]=useState(emptyForm);
+  const [nameManual,setNameManual]=useState(false);
   const [optionKind,setOptionKind]=useState('department');
   const [optionValue,setOptionValue]=useState('');
   const [optionDepartment,setOptionDepartment]=useState('');
@@ -154,57 +156,97 @@ function InventoryWorkspace() {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
-  const kinds=[['department','قسم'],['category','تصنيف'],['product_type','نوع'],['material','خامة'],['company','شركة'],['size','مقاس']];
+  const kinds=[['department','قسم'],['category','تصنيف'],['company','شركة'],['product_type','نوع'],['size','مقاس / سعة'],['model','موديل'],['material','خامة'],['burners','عدد الشعلات'],['finish','تشطيب / سطح']];
+  const categoryText=(form.category||'').toLowerCase();
+  const isStove=/بوتجاز|غاز|موقد/.test(categoryText);
   async function load(){
-    const [a,b]=await Promise.all([supabase.from('stock').select('id,name,department,category,product_type,material,company,size,cat,qty,buy,sell').order('name'),supabase.from('inventory_options').select('id,kind,department,value').order('value')]);
+    const [a,b]=await Promise.all([
+      supabase.from('stock').select('id,name,department,category,product_type,material,company,size,model,specifications,burners,finish,cat,qty,buy,sell').order('name'),
+      supabase.from('inventory_options').select('id,kind,department,category,value').order('value')
+    ]);
     if(a.error||b.error){setError(a.error?.message||b.error?.message);return;}
     setItems(a.data||[]);setOptions(b.data||[]);
   }
   useEffect(()=>{load();},[]);
-  const vals=(kind,dept)=>options.filter(x=>x.kind===kind&&(!dept||!x.department||x.department===dept)).map(x=>x.value);
+  const vals=(kind,dept,cat)=>options.filter(x=>x.kind===kind&&(!x.department||!dept||x.department===dept)&&(!x.category||!cat||x.category===cat)).map(x=>x.value);
+  function changeField(key,value){
+    setForm(old=>{
+      const next={...old,[key]:value};
+      if(key!=='name'&&!nameManual){
+        const pieces=[next.company,next.product_type,next.size,next.model,next.material,next.burners,next.finish,next.specifications].filter(Boolean);
+        next.name=pieces.join(' ');
+      }
+      return next;
+    });
+    if(key==='name')setNameManual(true);
+  }
   async function addOption(){
     setError('');setNotice('');
-    const value=optionValue.trim(); if(!value)return setError('اكتب القيمة الجديدة.');
-    if(optionKind!=='department'&&!optionDepartment.trim())return setError('اختر القسم أولاً.');
-    if(['product_type','material','company','size'].includes(optionKind)&&!optionCategory.trim())return setError('اختر التصنيف المرتبط أولاً.');
+    const value=optionValue.trim();if(!value)return setError('اكتب القيمة الجديدة.');
+    if(optionKind!=='department'&&!optionDepartment.trim())return setError('اختر أو اكتب القسم أولاً.');
+    if(['company','product_type','size','model','material','burners','finish'].includes(optionKind)&&!optionCategory.trim())return setError('اختر أو اكتب التصنيف المرتبط أولاً.');
     setBusy(true);
-    const {error:e}=await supabase.from('inventory_options').insert({kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,category:['product_type','material','company','size'].includes(optionKind)?optionCategory||null:null,value});
-    setBusy(false);if(e){setError(e.message);return;}setOptionValue('');setNotice('تمت إضافة القيمة.');await load();
+    const {error:e}=await supabase.from('inventory_options').insert({kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,category:['company','product_type','size','model','material','burners','finish'].includes(optionKind)?optionCategory||null:null,value});
+    setBusy(false);if(e){setError(e.message);return;}
+    setOptionValue('');setNotice('تمت إضافة القيمة للقائمة.');await load();
   }
   async function deleteOption(o){
-    const col=o.kind;
-    const used=items.some(x=>String(x[col]||'')===o.value && (o.kind==='department'||!o.department||x.department===o.department));
+    const used=items.some(x=>String(x[o.kind]||'')===o.value&&(!o.department||x.department===o.department)&&(!o.category||x.category===o.category));
     if(used)return setError('لا يمكن حذف القيمة لأنها مستخدمة في صنف موجود.');
-    if(!window.confirm('حذف القيمة؟'))return;
+    if(!window.confirm('حذف القيمة من القائمة؟'))return;
     const {error:e}=await supabase.from('inventory_options').delete().eq('id',o.id);
-    if(e)setError(e.message);else {setNotice('تم الحذف.');await load();}
+    if(e)setError(e.message);else{setNotice('تم حذف القيمة.');await load();}
   }
   async function saveItem(e){
     e.preventDefault();setError('');setNotice('');
-    if(!form.name.trim())return setError('اكتب اسم المنتج.');setBusy(true);
-    const payload={name:form.name.trim(),department:form.department||null,category:form.category||null,product_type:form.product_type||null,material:form.material||null,company:form.company||null,size:form.size||null,cat:form.category||form.department||'عام',qty:Number(form.qty||0),buy:Number(form.buy||0),sell:Number(form.sell||0)};
+    if(!form.name.trim())return setError('اكتب الاسم النهائي للصنف أو اتركه يتكون تلقائيًا من الحقول.');
+    const qty=Number(form.qty||0);
+    if(!Number.isInteger(qty)||qty<0)return setError('الكمية يجب أن تكون صفرًا أو عددًا صحيحًا موجبًا.');
+    setBusy(true);
+    const payload={
+      name:form.name.trim(),department:form.department.trim()||null,category:form.category.trim()||null,
+      product_type:form.product_type.trim()||null,material:form.material.trim()||null,company:form.company.trim()||null,
+      size:form.size.trim()||null,model:form.model.trim()||null,specifications:form.specifications.trim()||null,
+      burners:form.burners.trim()||null,finish:form.finish.trim()||null,
+      cat:form.category.trim()||form.department.trim()||'عام',qty,
+      buy:form.buy===''?null:Number(form.buy),sell:form.sell===''?null:Number(form.sell)
+    };
     const result=editing?await supabase.from('stock').update(payload).eq('id',editing):await supabase.from('stock').insert(payload);
     setBusy(false);if(result.error){setError(result.error.message);return;}
-    setForm({name:'',department:'',category:'',product_type:'',material:'',company:'',size:'',qty:'0',buy:'0',sell:'0'});setEditing(null);setNotice('تم حفظ الصنف.');await load();
+    setForm(emptyForm);setNameManual(false);setEditing(null);setNotice('تم حفظ الصنف.');await load();
   }
-  async function editItem(x){setEditing(x.id);setForm({name:x.name||'',department:x.department||'',category:x.category||'',product_type:x.product_type||'',material:x.material||'',company:x.company||'',size:x.size||'',qty:String(x.qty??0),buy:String(x.buy??0),sell:String(x.sell??0)});}
-  async function deleteItem(id){if(!window.confirm('حذف الصنف من المخزون؟'))return;const {error:e}=await supabase.from('stock').delete().eq('id',id);if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}}
+  function editItem(x){
+    setEditing(x.id);setNameManual(true);
+    setForm({name:x.name||'',department:x.department||'',category:x.category||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
+  }
+  async function deleteItem(id){
+    if(!window.confirm('حذف الصنف من المخزون؟'))return;
+    const {error:e}=await supabase.from('stock').delete().eq('id',id);
+    if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}
+  }
+  const fields=[['company','الشركة'],['product_type','النوع'],['size','المقاس أو السعة'],['model','الموديل'],['material','الخامة'],...(isStove?[['burners','عدد الشعلات'],['finish','نوع السطح / التشطيب']]:[]),['specifications','مواصفات إضافية']];
   return <section className="empty-panel inventory-workspace">
-    <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>أضف أقسامًا وتصنيفات وأنواعًا وقوالب جديدة من داخل التطبيق.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
-    <div className="inventory-option-panel"><h3>إضافة قيمة للقوائم</h3><div className="inventory-option-form">
+    <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>الحقول مفتوحة للكتابة، ويمكن إضافة أي قيمة جديدة دون التقيد بقائمة جاهزة.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
+    <div className="inventory-option-panel"><h3>إدارة القوائم والقوالب</h3><div className="inventory-option-form">
       <label>نوع القيمة<select value={optionKind} onChange={e=>setOptionKind(e.target.value)}>{kinds.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-      {optionKind!=='department'&&<label>القسم المرتبط<input list="inventory-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="inventory-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}{['product_type','material','company','size'].includes(optionKind)&&<label>التصنيف المرتبط<input list="inventory-categories" value={optionCategory} onChange={e=>setOptionCategory(e.target.value)} placeholder="اختر أو اكتب تصنيفًا"/><datalist id="inventory-categories">{vals('category',optionDepartment).map(v=><option key={v}>{v}</option>)}</datalist></label>}
-      <label>الاسم الجديد<input value={optionValue} onChange={e=>setOptionValue(e.target.value)} placeholder="اكتب اسمًا جديدًا"/></label><button className="primary" disabled={busy} onClick={addOption}>إضافة {kinds.find(x=>x[0]===optionKind)?.[1]}</button>
-    </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(x=>x[0]===o.kind)?.[1]}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div>
-    <form className="inventory-product-form" onSubmit={saveItem}><h3>{editing?'تعديل صنف':'إضافة صنف جديد'}</h3>
-      <label>اسم المنتج (حر بالكامل)<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required placeholder="اكتب اسم المنتج كما تريد"/></label>
+      {optionKind!=='department'&&<label>القسم<input list="catalog-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب القسم"/><datalist id="catalog-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}
+      {['company','product_type','size','model','material','burners','finish'].includes(optionKind)&&<label>التصنيف<input list="catalog-categories" value={optionCategory} onChange={e=>setOptionCategory(e.target.value)} placeholder="اختر أو اكتب التصنيف"/><datalist id="catalog-categories">{vals('category',optionDepartment).map(v=><option key={v}>{v}</option>)}</datalist></label>}
+      <label>القيمة الجديدة<input value={optionValue} onChange={e=>setOptionValue(e.target.value)} placeholder="اكتب أي قيمة"/></label><button className="primary" disabled={busy} onClick={addOption}>إضافة للقائمة</button>
+    </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(k=>k[0]===o.kind)?.[1]||o.kind}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div>
+    <form className="inventory-product-form" onSubmit={saveItem}><h3>{editing?'تعديل بيانات الصنف':'إضافة صنف جديد'}</h3>
       <div className="inventory-form-grid">
-      {kinds.map(([k,l])=><label key={k}>{l}<input list={'list-'+k} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} placeholder={'اختر أو اكتب '+l}/><datalist id={'list-'+k}>{vals(k,form.department).map(v=><option key={v}>{v}</option>)}</datalist></label>)}
-      <label>الكمية<input type="number" step="1" value={form.qty} onChange={e=>setForm({...form,qty:e.target.value})}/></label><label>سعر الشراء<input type="number" step="0.01" value={form.buy} onChange={e=>setForm({...form,buy:e.target.value})}/></label><label>سعر البيع<input type="number" step="0.01" value={form.sell} onChange={e=>setForm({...form,sell:e.target.value})}/></label>
-      </div><div className="inventory-actions"><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':editing?'حفظ التعديل':'حفظ الصنف'}</button>{editing&&<button type="button" className="refresh-button" onClick={()=>{setEditing(null);setForm({name:'',department:'',category:'',product_type:'',material:'',company:'',size:'',qty:'0',buy:'0',sell:'0'});}}>إلغاء التعديل</button>}</div>
+        <label>القسم<input list="form-departments" value={form.department} onChange={e=>changeField('department',e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="form-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>
+        <label>التصنيف<input list="form-categories" value={form.category} onChange={e=>changeField('category',e.target.value)} placeholder="اختر أو اكتب تصنيفًا"/><datalist id="form-categories">{vals('category',form.department).map(v=><option key={v}>{v}</option>)}</datalist></label>
+        {fields.map(([key,label])=><label key={key}>{label}<input list={'form-'+key} value={form[key]} onChange={e=>changeField(key,e.target.value)} placeholder={'اختر أو اكتب '+label}/><datalist id={'form-'+key}>{vals(key,form.department,form.category).map(v=><option key={v}>{v}</option>)}</datalist></label>)}
+        <label>الكمية<input type="number" min="0" step="1" value={form.qty} onChange={e=>changeField('qty',e.target.value)}/></label>
+        <label>سعر الشراء (اختياري)<input type="number" min="0" step="0.01" value={form.buy} onChange={e=>changeField('buy',e.target.value)} placeholder="يمكن تركه فارغًا"/></label>
+        <label>سعر البيع (اختياري)<input type="number" min="0" step="0.01" value={form.sell} onChange={e=>changeField('sell',e.target.value)} placeholder="يمكن تركه فارغًا"/></label>
+      </div>
+      <label className="final-product-name">الاسم النهائي للصنف — يتكون تلقائيًا ويمكن تعديله<input value={form.name} onChange={e=>changeField('name',e.target.value)} placeholder="سيتم تكوين الاسم من الحقول السابقة"/></label>
+      <div className="inventory-actions"><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':editing?'حفظ التعديل':'حفظ الصنف'}</button>{editing&&<button type="button" className="refresh-button" onClick={()=>{setEditing(null);setForm(emptyForm);setNameManual(false);}}>إلغاء التعديل</button>}</div>
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
-    <div className="data-list">{items.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.department,x.category,x.product_type,x.material,x.company,x.size].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy} | بيع: {x.sell}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button className="refresh-button" onClick={()=>deleteItem(x.id)}>حذف</button></div></div>)}</div>
+    <div className="data-list">{items.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.department,x.category,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button className="refresh-button" onClick={()=>deleteItem(x.id)}>حذف</button></div></div>)}</div>
   </section>;
 }
 
