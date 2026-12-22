@@ -8,6 +8,103 @@ const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 }) : null;
 
+
+function InvoiceWorkspace({ mode }) {
+  const purchase = mode === 'purchase';
+  const [stocks, setStocks] = useState([]);
+  const [partners, setPartners] = useState([]);
+  const [partnerId, setPartnerId] = useState('');
+  const [department, setDepartment] = useState('أجهزة كهربائية');
+  const [paid, setPaid] = useState('0');
+  const [selectedStock, setSelectedStock] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [unitPrice, setUnitPrice] = useState('');
+  const [lines, setLines] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [problem, setProblem] = useState('');
+
+  async function loadData() {
+    setProblem('');
+    const stockRequest = supabase.from('stock').select('id,name,cat,qty,buy,sell').order('name');
+    const partnerRequest = purchase
+      ? supabase.from('suppliers').select('id,name,phone').order('name')
+      : supabase.from('customers').select('id,name,phone').order('name');
+    const [{ data: stockData, error: stockError }, { data: partnerData, error: partnerError }] = await Promise.all([stockRequest, partnerRequest]);
+    if (stockError || partnerError) {
+      setProblem(stockError?.message || partnerError?.message || 'تعذر تحميل البيانات.');
+      return;
+    }
+    setStocks(stockData || []);
+    setPartners(partnerData || []);
+  }
+  useEffect(() => { loadData(); }, [mode]);
+
+  function addLine() {
+    setProblem(''); setMessage('');
+    const stock = stocks.find(x => String(x.id) === String(selectedStock));
+    const q = Number(quantity), p = Number(unitPrice);
+    if (!stock) return setProblem('اختر صنفًا من المخزون.');
+    if (!Number.isInteger(q) || q <= 0) return setProblem('الكمية يجب أن تكون عددًا صحيحًا أكبر من صفر.');
+    if (!Number.isFinite(p) || p < 0) return setProblem('أدخل سعرًا صحيحًا للصنف.');
+    if (!purchase && q > Number(stock.qty)) return setProblem('الكمية المطلوبة أكبر من المتاح في المخزون.');
+    setLines(old => [...old, { stock_id: stock.id, product_name: stock.name, quantity: q, unit_price: p }]);
+    setSelectedStock(''); setQuantity('1'); setUnitPrice('');
+  }
+  const total = lines.reduce((sum, x) => sum + x.quantity * x.unit_price, 0);
+  const paidNumber = Number(paid || 0);
+
+  async function saveInvoice() {
+    setProblem(''); setMessage('');
+    if (!partnerId) return setProblem(purchase ? 'اختر المورد.' : 'اختر العميل.');
+    if (!lines.length) return setProblem('أضف صنفًا واحدًا على الأقل.');
+    if (!Number.isFinite(paidNumber) || paidNumber < 0 || paidNumber > total) return setProblem('المبلغ المدفوع غير صحيح أو أكبر من الإجمالي.');
+    setBusy(true);
+    try {
+      const rpcName = purchase ? 'create_purchase_invoice' : 'create_sale_invoice';
+      const args = purchase
+        ? { p_supplier_id: Number(partnerId), p_paid: paidNumber, p_items: lines.map(x => ({ stock_id: Number(x.stock_id), quantity: x.quantity, buy_price: x.unit_price })) }
+        : { p_customer_id: Number(partnerId), p_department: department, p_paid: paidNumber, p_items: lines.map(x => ({ stock_id: Number(x.stock_id), quantity: x.quantity, price: x.unit_price })) };
+      const { data, error: rpcError } = await supabase.rpc(rpcName, args);
+      if (rpcError) throw rpcError;
+      const result = Array.isArray(data) ? data[0] : data;
+      setMessage(`تم حفظ الفاتورة بنجاح. رقم الفاتورة: ${result?.invoice_id ?? '—'} | الإجمالي: ${Number(result?.total ?? total).toFixed(2)} | المتبقي: ${Number(result?.remaining ?? total-paidNumber).toFixed(2)} جنيه`);
+      setLines([]); setPaid('0'); setPartnerId('');
+      await loadData();
+    } catch (err) {
+      setProblem(err?.message || 'تعذر حفظ الفاتورة. راجع البيانات وحاول مرة أخرى.');
+    } finally { setBusy(false); }
+  }
+
+  return <section className="empty-panel invoice-workspace">
+    <div className="section-heading"><div><h2>{purchase ? 'فاتورة شراء من تاجر' : 'فاتورة بيع للعميل'}</h2><p>أضف الأصناف والأسعار ثم احفظ الفاتورة.</p></div><button className="refresh-button" onClick={loadData}>تحديث الأصناف</button></div>
+    <div className="invoice-fields">
+      <label>{purchase ? 'المورد' : 'العميل'}<select value={partnerId} onChange={e=>setPartnerId(e.target.value)}>
+        <option value="">اختر {purchase ? 'المورد' : 'العميل'}</option>
+        {partners.map(p=><option key={p.id} value={p.id}>{p.name}{p.phone ? ' - '+p.phone : ''}</option>)}
+      </select></label>
+      {!purchase && <label>القسم<select value={department} onChange={e=>setDepartment(e.target.value)}>
+        <option>أجهزة كهربائية</option><option>أدوات منزلية</option><option>مفروشات</option>
+      </select></label>}
+    </div>
+    <div className="invoice-add-line">
+      <label>الصنف<select value={selectedStock} onChange={e=>{setSelectedStock(e.target.value);const s=stocks.find(x=>String(x.id)===e.target.value);setUnitPrice(s ? String(purchase ? s.buy ?? '' : s.sell ?? '') : '');}}>
+        <option value="">اختر صنفًا</option>{stocks.map(s=><option key={s.id} value={s.id}>{s.name} — المتاح: {s.qty}</option>)}
+      </select></label>
+      <label>الكمية<input type="number" min="1" step="1" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
+      <label>سعر الوحدة<input type="number" min="0" step="0.01" value={unitPrice} onChange={e=>setUnitPrice(e.target.value)} placeholder="السعر بالجنيه"/></label>
+      <button className="primary add-line-button" type="button" onClick={addLine}>إضافة الصنف</button>
+    </div>
+    <div className="invoice-lines">
+      {lines.length ? lines.map((line,i)=><div className="data-row" key={i}><div><b>{line.product_name}</b><small>{line.quantity} × {line.unit_price.toFixed(2)} = {(line.quantity*line.unit_price).toFixed(2)} جنيه</small></div><button className="refresh-button" onClick={()=>setLines(old=>old.filter((_,n)=>n!==i))}>حذف</button></div>) : <p className="muted">لم تتم إضافة أصناف بعد.</p>}
+    </div>
+    <div className="invoice-summary"><div><span>الإجمالي</span><strong>{total.toFixed(2)} جنيه</strong></div><label>المدفوع الآن<input type="number" min="0" max={total} step="0.01" value={paid} onChange={e=>setPaid(e.target.value)}/></label><div><span>المتبقي</span><strong>{Math.max(0,total-(Number.isFinite(paidNumber)?paidNumber:0)).toFixed(2)} جنيه</strong></div></div>
+    {problem && <div className="error">{problem}</div>}{message && <div className="success">{message}</div>}
+    <button className="primary save-invoice-button" type="button" disabled={busy || !lines.length} onClick={saveInvoice}>{busy ? 'جارٍ حفظ الفاتورة...' : 'حفظ الفاتورة'}</button>
+    <small>الكمية حاليًا أعداد صحيحة حسب نوع stock.qty.</small>
+  </section>;
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -211,7 +308,7 @@ export default function App() {
     {!showStaffSignup && <small>تسجيل الموظف يتطلب كود دعوة صالحًا من المدير.</small>}
   </form></main>;
 
-  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'المبيعات',icon:ShoppingCart},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
+  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
   return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<><div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid"><article className="stat"><span>المبيعات اليومية</span><strong>—</strong><small>سيتم ربط البيانات</small></article><article className="stat"><span>العملاء</span><strong>—</strong><small>سيتم ربط البيانات</small></article><article className="stat"><span>الأقساط المستحقة</span><strong>—</strong><small>سيتم ربط البيانات</small></article><article className="stat"><span>أصناف المخزون</span><strong>—</strong><small>سيتم ربط البيانات</small></article></div><div className="notice">لا تظهر صفحات النظام إلا بعد تسجيل الدخول.</div></>:section==='settings' ? <div className="settings-stack">
     {!isAdmin ? <div className="empty-panel"><h2>الإعدادات</h2><p>إدارة الموظفين والدعوات متاحة لحساب المدير فقط.</p></div> : <>
       <section className="empty-panel"><div className="section-heading"><div><h2>الموظفون</h2><p>الحسابات المسجلة في النظام.</p></div><button className="refresh-button" onClick={loadAdminOverview}>تحديث</button></div>
@@ -221,5 +318,5 @@ export default function App() {
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
-  </div> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
+  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
 }
