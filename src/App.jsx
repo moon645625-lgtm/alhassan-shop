@@ -242,7 +242,7 @@ function InventoryWorkspace() {
     let s=String(raw||'').replace(/^\\s*(?:[-*•▪]+\\s*)?/,'').trim();
     if(!s)return '';
     // Remove leading price/currency or a standalone numeric list/price prefix only.
-    s=s.replace(/^\\s*(?:(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)?\\s*[-:.)،]+\\s*/i,'');
+    s=s.replace(/^\\s*(?:(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)?(?:\\s*[-:.)،]+\\s*|\\s+)/i,'');
     s=s.replace(/^\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*/i,'');
     // Trailing numbers are removed only when clearly marked as a price.
     s=s.replace(/\\s*(?:[-–—|:،]\\s*)?(?:السعر\\s*:?\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*$/i,'');
