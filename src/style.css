@@ -16,3 +16,10 @@
 .add-line-button{white-space:nowrap}
 @media(max-width:900px){.invoice-add-line{grid-template-columns:1fr 1fr}.invoice-add-line label:first-child{grid-column:1/-1}}
 @media(max-width:560px){.invoice-fields,.invoice-add-line,.invoice-summary{grid-template-columns:1fr}.invoice-add-line label:first-child{grid-column:auto}.invoice-summary{gap:12px}}
+
+
+.supplier-create{margin-top:14px}
+.supplier-form{display:grid;grid-template-columns:2fr 2fr auto;gap:12px;align-items:end;margin-top:12px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}
+.supplier-form label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:700;color:#334155}
+.supplier-form input{width:100%;min-width:0;border:1px solid #dbe2ec;border-radius:10px;padding:10px 12px;background:#fff;font:inherit;color:#172033}
+@media(max-width:560px){.supplier-form{grid-template-columns:1fr}.supplier-form button{width:100%}}
