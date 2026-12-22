@@ -23,6 +23,10 @@ function InvoiceWorkspace({ mode }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [problem, setProblem] = useState('');
+  const [showSupplierForm, setShowSupplierForm] = useState(false);
+  const [supplierName, setSupplierName] = useState('');
+  const [supplierPhone, setSupplierPhone] = useState('');
+  const [savingSupplier, setSavingSupplier] = useState(false);
 
   async function loadData() {
     setProblem('');
@@ -39,6 +43,30 @@ function InvoiceWorkspace({ mode }) {
     setPartners(partnerData || []);
   }
   useEffect(() => { loadData(); }, [mode]);
+
+  async function addSupplier(e) {
+    e.preventDefault();
+    setProblem(''); setMessage('');
+    const name = supplierName.trim();
+    const phone = supplierPhone.trim();
+    if (!name) { setProblem('اكتب اسم المورد.'); return; }
+    setSavingSupplier(true);
+    try {
+      const { data, error } = await supabase
+        .from('suppliers')
+        .insert({ name, phone: phone || null })
+        .select('id,name,phone')
+        .single();
+      if (error) throw error;
+      setPartners(old => [...old, data].sort((a,b) => a.name.localeCompare(b.name, 'ar')));
+      setPartnerId(String(data.id));
+      setSupplierName(''); setSupplierPhone('');
+      setShowSupplierForm(false);
+      setMessage('تم حفظ المورد وإضافته إلى قائمة الموردين.');
+    } catch (err) {
+      setProblem(err?.message || 'تعذر حفظ المورد. تحقق من صلاحيات جدول suppliers.');
+    } finally { setSavingSupplier(false); }
+  }
 
   function addLine() {
     setProblem(''); setMessage('');
@@ -87,6 +115,14 @@ function InvoiceWorkspace({ mode }) {
         <option>أجهزة كهربائية</option><option>أدوات منزلية</option><option>مفروشات</option>
       </select></label>}
     </div>
+    {purchase && <div className="supplier-create">
+      <button className="refresh-button" type="button" onClick={()=>{setShowSupplierForm(v=>!v);setProblem('');}}>{showSupplierForm ? 'إغلاق إضافة مورد' : '+ إضافة مورد جديد'}</button>
+      {showSupplierForm && <form className="supplier-form" onSubmit={addSupplier}>
+        <label>اسم المورد<input value={supplierName} onChange={e=>setSupplierName(e.target.value)} placeholder="اكتب اسم المورد" required /></label>
+        <label>رقم التليفون<input type="tel" value={supplierPhone} onChange={e=>setSupplierPhone(e.target.value)} placeholder="رقم التليفون (اختياري)" /></label>
+        <button className="primary" type="submit" disabled={savingSupplier}>{savingSupplier ? 'جارٍ الحفظ...' : 'حفظ المورد'}</button>
+      </form>}
+    </div>}
     <div className="invoice-add-line">
       <label>الصنف<select value={selectedStock} onChange={e=>{setSelectedStock(e.target.value);const s=stocks.find(x=>String(x.id)===e.target.value);setUnitPrice(s ? String(purchase ? s.buy ?? '' : s.sell ?? '') : '');}}>
         <option value="">اختر صنفًا</option>{stocks.map(s=><option key={s.id} value={s.id}>{s.name} — المتاح: {s.qty}</option>)}
