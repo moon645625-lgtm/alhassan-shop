@@ -146,6 +146,9 @@ function InventoryWorkspace() {
   const emptyForm={name:'',department:'',category:'',company:'',product_type:'',size:'',model:'',material:'',burners:'',finish:'',specifications:'',qty:'0',buy:'',sell:''};
   const [items,setItems]=useState([]);
   const [options,setOptions]=useState([]);
+  const [activeDepartment,setActiveDepartment]=useState('أجهزة كهربائية');
+  const [searchText,setSearchText]=useState('');
+  const [categoryFilter,setCategoryFilter]=useState('');
   const [form,setForm]=useState(emptyForm);
   const [nameManual,setNameManual]=useState(false);
   const [optionKind,setOptionKind]=useState('department');
@@ -212,7 +215,19 @@ function InventoryWorkspace() {
       buy:form.buy===''?null:Number(form.buy),sell:form.sell===''?null:Number(form.sell)
     };
     const result=editing?await supabase.from('stock').update(payload).eq('id',editing):await supabase.from('stock').insert(payload);
-    setBusy(false);if(result.error){setError(result.error.message);return;}
+    if(result.error){setBusy(false);setError(result.error.message);return;}
+    const optionRows=[
+      ['department',payload.department,null],['category',payload.category,payload.department],
+      ['company',payload.company,payload.department],['product_type',payload.product_type,payload.department],
+      ['size',payload.size,payload.department],['model',payload.model,payload.department],
+      ['material',payload.material,payload.department],['burners',payload.burners,payload.department],
+      ['finish',payload.finish,payload.department]
+    ].filter(([,value])=>value).map(([kind,value,department])=>({kind,value,department:department||null,category:['company','product_type','size','model','material','burners','finish'].includes(kind)?payload.category:null}));
+    if(optionRows.length){
+      const {error:optionError}=await supabase.from('inventory_options').upsert(optionRows,{onConflict:'kind,department,value',ignoreDuplicates:true});
+      if(optionError){setBusy(false);setError('تم حفظ الصنف، لكن تعذر تحديث القوائم: '+optionError.message);await load();return;}
+    }
+    setBusy(false);
     setForm(emptyForm);setNameManual(false);setEditing(null);setNotice('تم حفظ الصنف.');await load();
   }
   function editItem(x){
@@ -224,9 +239,23 @@ function InventoryWorkspace() {
     const {error:e}=await supabase.from('stock').delete().eq('id',id);
     if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}
   }
-  const fields=[['company','الشركة'],['product_type','النوع'],['size','المقاس أو السعة'],['model','الموديل'],['material','الخامة'],...(isStove?[['burners','عدد الشعلات'],['finish','نوع السطح / التشطيب']]:[]),['specifications','مواصفات إضافية']];
+  const fields=[['company','الشركة'],['product_type','النوع'],['size','المقاس أو السعة'],['model','الموديل'],['material','الخامة'],['burners','عدد الشعلات'],['finish','التشطيب / السطح'],['specifications','مواصفات إضافية']];
+  const departments=['أجهزة كهربائية','أدوات منزلية','مفروشات','غير مصنف'];
+  const categories=[...new Set(items.filter(x=>(x.department||'غير مصنف')===activeDepartment).map(x=>x.category||x.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  const filteredItems=items.filter(x=>{
+    const dept=x.department||'غير مصنف';
+    const matchesDepartment=dept===activeDepartment;
+    const matchesCategory=!categoryFilter||(x.category||x.cat)===categoryFilter;
+    const haystack=[x.name,x.category,x.cat,x.company,x.product_type,x.model,x.size,x.material,x.specifications].filter(Boolean).join(' ').toLowerCase();
+    return matchesDepartment&&matchesCategory&&haystack.includes(searchText.trim().toLowerCase());
+  });
   return <section className="empty-panel inventory-workspace">
     <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>الحقول مفتوحة للكتابة، ويمكن إضافة أي قيمة جديدة دون التقيد بقائمة جاهزة.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
+    <div className="inventory-tabs" role="tablist">{departments.map(dept=><button type="button" key={dept} className={activeDepartment===dept?'active':''} onClick={()=>{setActiveDepartment(dept);setCategoryFilter('');}}>{dept}</button>)}</div>
+    <div className="inventory-filters">
+      <label>بحث في الأصناف<input value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder="ابحث بالاسم أو الشركة أو الموديل..."/></label>
+      <label>التصنيف<select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="">كل التصنيفات</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+    </div>
     <div className="inventory-option-panel"><h3>إدارة القوائم والقوالب</h3><div className="inventory-option-form">
       <label>نوع القيمة<select value={optionKind} onChange={e=>setOptionKind(e.target.value)}>{kinds.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
       {optionKind!=='department'&&<label>القسم<input list="catalog-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب القسم"/><datalist id="catalog-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}
@@ -246,7 +275,8 @@ function InventoryWorkspace() {
       <div className="inventory-actions"><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':editing?'حفظ التعديل':'حفظ الصنف'}</button>{editing&&<button type="button" className="refresh-button" onClick={()=>{setEditing(null);setForm(emptyForm);setNameManual(false);}}>إلغاء التعديل</button>}</div>
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
-    <div className="data-list">{items.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.department,x.category,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button className="refresh-button" onClick={()=>deleteItem(x.id)}>حذف</button></div></div>)}</div>
+    <div className="section-heading inventory-list-heading"><div><h3>أصناف {activeDepartment}</h3><p>{filteredItems.length} صنف</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({...emptyForm,department:activeDepartment==='غير مصنف'?'':activeDepartment});setNameManual(false);}}>+ إضافة صنف</button></div>
+    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button></div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
   </section>;
 }
 
@@ -463,5 +493,5 @@ export default function App() {
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
-  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
+  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='inventory' ? <InventoryWorkspace/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
 }
