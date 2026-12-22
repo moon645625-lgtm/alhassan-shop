@@ -141,6 +141,71 @@ function InvoiceWorkspace({ mode }) {
   </section>;
 }
 
+
+function InventoryWorkspace() {
+  const [items,setItems]=useState([]);
+  const [options,setOptions]=useState([]);
+  const [form,setForm]=useState({name:'',department:'',category:'',product_type:'',material:'',company:'',size:'',qty:'0',buy:'0',sell:'0'});
+  const [optionKind,setOptionKind]=useState('department');
+  const [optionValue,setOptionValue]=useState('');
+  const [optionDepartment,setOptionDepartment]=useState('');
+  const [editing,setEditing]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [notice,setNotice]=useState('');
+  const kinds=[['department','قسم'],['category','تصنيف'],['product_type','نوع'],['material','خامة'],['company','شركة'],['size','مقاس']];
+  async function load(){
+    const [a,b]=await Promise.all([supabase.from('stock').select('id,name,department,category,product_type,material,company,size,cat,qty,buy,sell').order('name'),supabase.from('inventory_options').select('id,kind,department,value').order('value')]);
+    if(a.error||b.error){setError(a.error?.message||b.error?.message);return;}
+    setItems(a.data||[]);setOptions(b.data||[]);
+  }
+  useEffect(()=>{load();},[]);
+  const vals=(kind,dept)=>options.filter(x=>x.kind===kind&&(!dept||!x.department||x.department===dept)).map(x=>x.value);
+  async function addOption(){
+    setError('');setNotice('');
+    const value=optionValue.trim(); if(!value)return setError('اكتب القيمة الجديدة.');
+    if(optionKind!=='department'&&!optionDepartment.trim())return setError('اختر القسم أولاً.');
+    setBusy(true);
+    const {error:e}=await supabase.from('inventory_options').insert({kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,value});
+    setBusy(false);if(e){setError(e.message);return;}setOptionValue('');setNotice('تمت إضافة القيمة.');await load();
+  }
+  async function deleteOption(o){
+    const col=o.kind;
+    const used=items.some(x=>String(x[col]||'')===o.value && (o.kind==='department'||!o.department||x.department===o.department));
+    if(used)return setError('لا يمكن حذف القيمة لأنها مستخدمة في صنف موجود.');
+    if(!window.confirm('حذف القيمة؟'))return;
+    const {error:e}=await supabase.from('inventory_options').delete().eq('id',o.id);
+    if(e)setError(e.message);else {setNotice('تم الحذف.');await load();}
+  }
+  async function saveItem(e){
+    e.preventDefault();setError('');setNotice('');
+    if(!form.name.trim())return setError('اكتب اسم المنتج.');setBusy(true);
+    const payload={name:form.name.trim(),department:form.department||null,category:form.category||null,product_type:form.product_type||null,material:form.material||null,company:form.company||null,size:form.size||null,cat:form.category||form.department||'عام',qty:Number(form.qty||0),buy:Number(form.buy||0),sell:Number(form.sell||0)};
+    const result=editing?await supabase.from('stock').update(payload).eq('id',editing):await supabase.from('stock').insert(payload);
+    setBusy(false);if(result.error){setError(result.error.message);return;}
+    setForm({name:'',department:'',category:'',product_type:'',material:'',company:'',size:'',qty:'0',buy:'0',sell:'0'});setEditing(null);setNotice('تم حفظ الصنف.');await load();
+  }
+  async function editItem(x){setEditing(x.id);setForm({name:x.name||'',department:x.department||'',category:x.category||'',product_type:x.product_type||'',material:x.material||'',company:x.company||'',size:x.size||'',qty:String(x.qty??0),buy:String(x.buy??0),sell:String(x.sell??0)});}
+  async function deleteItem(id){if(!window.confirm('حذف الصنف من المخزون؟'))return;const {error:e}=await supabase.from('stock').delete().eq('id',id);if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}}
+  return <section className="empty-panel inventory-workspace">
+    <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>أضف أقسامًا وتصنيفات وأنواعًا وقوالب جديدة من داخل التطبيق.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
+    <div className="inventory-option-panel"><h3>إضافة قيمة للقوائم</h3><div className="inventory-option-form">
+      <label>نوع القيمة<select value={optionKind} onChange={e=>setOptionKind(e.target.value)}>{kinds.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+      {optionKind!=='department'&&<label>القسم المرتبط<input list="inventory-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="inventory-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}
+      <label>الاسم الجديد<input value={optionValue} onChange={e=>setOptionValue(e.target.value)} placeholder="اكتب اسمًا جديدًا"/></label><button className="primary" disabled={busy} onClick={addOption}>إضافة {kinds.find(x=>x[0]===optionKind)?.[1]}</button>
+    </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(x=>x[0]===o.kind)?.[1]}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div>
+    <form className="inventory-product-form" onSubmit={saveItem}><h3>{editing?'تعديل صنف':'إضافة صنف جديد'}</h3>
+      <label>اسم المنتج (حر بالكامل)<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} required placeholder="اكتب اسم المنتج كما تريد"/></label>
+      <div className="inventory-form-grid">
+      {kinds.map(([k,l])=><label key={k}>{l}<input list={'list-'+k} value={form[k]} onChange={e=>setForm({...form,[k]:e.target.value})} placeholder={'اختر أو اكتب '+l}/><datalist id={'list-'+k}>{vals(k,form.department).map(v=><option key={v}>{v}</option>)}</datalist></label>)}
+      <label>الكمية<input type="number" step="1" value={form.qty} onChange={e=>setForm({...form,qty:e.target.value})}/></label><label>سعر الشراء<input type="number" step="0.01" value={form.buy} onChange={e=>setForm({...form,buy:e.target.value})}/></label><label>سعر البيع<input type="number" step="0.01" value={form.sell} onChange={e=>setForm({...form,sell:e.target.value})}/></label>
+      </div><div className="inventory-actions"><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':editing?'حفظ التعديل':'حفظ الصنف'}</button>{editing&&<button type="button" className="refresh-button" onClick={()=>{setEditing(null);setForm({name:'',department:'',category:'',product_type:'',material:'',company:'',size:'',qty:'0',buy:'0',sell:'0'});}}>إلغاء التعديل</button>}</div>
+    </form>
+    {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
+    <div className="data-list">{items.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.department,x.category,x.product_type,x.material,x.company,x.size].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy} | بيع: {x.sell}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button className="refresh-button" onClick={()=>deleteItem(x.id)}>حذف</button></div></div>)}</div>
+  </section>;
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
