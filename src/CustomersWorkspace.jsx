@@ -1,27 +1,143 @@
 import React,{useEffect,useMemo,useState} from 'react';
+
 const fmt=n=>Number(n||0).toLocaleString('ar-EG',{maximumFractionDigits:2});
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const dateLabel=s=>s?new Date(s+'T12:00:00').toLocaleDateString('ar-EG',{year:'numeric',month:'long',day:'numeric'}):'—';
+const daysLate=s=>Math.max(0,Math.floor((new Date(today()+'T00:00:00')-new Date(s+'T00:00:00'))/86400000));
 const addMonth=(s,n)=>{const d=new Date(s+'T12:00:00'),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)};
+
 export default function CustomersWorkspace({supabase}){
-const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[search,Q]=useState(''),[expanded,X]=useState(null),[showCustomer,SC]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[search,Q]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
 const[customer,F]=useState({name:'',phone:'',address:'',national_id:''});
 const[plan,P]=useState({customer_id:'',item:'',price:'',down:'0',months:'12',monthly:'',first_due_date:today()});
 const[history,H]=useState([{amount:'',date:today()}]);
-async function load(){E('');const[a,b,c]=await Promise.all([supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),supabase.from('invoices').select('id,customer_id,item,price,down,remain,months,monthly').order('id',{ascending:false}),supabase.from('installments').select('id,invoice_id,n,amt,due_date,done').order('due_date')]);if(a.error||b.error||c.error){E(a.error?.message||b.error?.message||c.error?.message);return}C(a.data||[]);I(b.data||[]);S(c.data||[])}
+
+async function load(){
+ E('');
+ const[a,b,c]=await Promise.all([
+  supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),
+  supabase.from('invoices').select('id,customer_id,item,price,down,remain,months,monthly').order('id',{ascending:false}),
+  supabase.from('installments').select('id,invoice_id,n,amt,due_date,done').order('due_date')
+ ]);
+ if(a.error||b.error||c.error){E(a.error?.message||b.error?.message||c.error?.message);return}
+ C(a.data||[]);I(b.data||[]);S(c.data||[]);
+}
 useEffect(()=>{load()},[]);
-const rows=useMemo(()=>customers.map(c=>{const inv=invoices.filter(x=>String(x.customer_id)===String(c.id)),ids=new Set(inv.map(x=>String(x.id))),ps=inst.filter(x=>ids.has(String(x.invoice_id))),total=inv.reduce((s,x)=>s+Number(x.price||0),0),paid=inv.reduce((s,x)=>s+Number(x.down||0),0)+ps.filter(x=>x.done).reduce((s,x)=>s+Number(x.amt||0),0),remain=inv.reduce((s,x)=>s+Math.max(0,Number(x.remain??(x.price-x.down))),0),next=ps.filter(x=>!x.done).sort((a,b)=>a.due_date.localeCompare(b.due_date))[0],overdue=ps.some(x=>!x.done&&x.due_date<today());return{c,inv,ps,total,paid,remain,next,overdue}}).filter(x=>!search.trim()||x.c.name.toLowerCase().includes(search.trim().toLowerCase())||String(x.c.phone||'').includes(search.trim())),[customers,invoices,inst,search]);
-async function saveCustomer(e){e.preventDefault();E('');N('');if(!customer.name.trim())return E('اكتب اسم العميل.');B(true);const{error}=await supabase.from('customers').insert({name:customer.name.trim(),phone:customer.phone.trim()||null,address:customer.address.trim()||null,national_id:customer.national_id.trim()||null});B(false);if(error)return E(error.message);F({name:'',phone:'',address:'',national_id:''});SC(false);N('تمت إضافة العميل.');load()}
-async function savePlan(e){e.preventDefault();E('');N('');const price=Number(plan.price),down=Number(plan.down||0),months=Number(plan.months),monthly=Number(plan.monthly),old=history.filter(x=>x.amount!=='').map(x=>({amt:Number(x.amount),date:x.date})),oldTotal=old.reduce((s,x)=>s+x.amt,0);if(!plan.customer_id)return E('اختر العميل.');if(!plan.item.trim())return E('اكتب الصنف.');if(!(price>0)||down<0||down>price)return E('راجع السعر والمقدم.');if(!Number.isInteger(months)||months<1||!(monthly>0)||!plan.first_due_date||monthly*months+0.005<price-down)return E('راجع عدد الشهور وقيمة القسط؛ إجمالي الأقساط يجب أن يغطي المتبقي بعد المقدم.');if(old.some(x=>!(x.amt>0)||!x.date)||oldTotal>price-down)return E('راجع الدفعات القديمة؛ مجموعها لا يتجاوز المتبقي بعد المقدم.');B(true);try{const remain=Number((price-down-oldTotal).toFixed(2));const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:plan.item.trim(),price,down,remain,months,monthly}).select('id').single();if(ie)throw ie;const oldRows=old.map((x,i)=>({invoice_id:iv.id,n:-(i+1),amt:x.amt,due_date:x.date,done:true}));let left=price-down-oldTotal;const schedule=[];for(let n=1;n<=months&&left>0;n++){const amt=Number(Math.min(monthly,left).toFixed(2));schedule.push({invoice_id:iv.id,n,amt,due_date:addMonth(plan.first_due_date,n-1),done:false});left=Number((left-amt).toFixed(2))}if(oldRows.length||schedule.length){const{error}=await supabase.from('installments').insert([...oldRows,...schedule]);if(error)throw error}P({customer_id:'',item:'',price:'',down:'0',months:'12',monthly:'',first_due_date:today()});H([{amount:'',date:today()}]);SP(false);N('تم حفظ التقسيط والدفعات القديمة وجدول الأقساط.');await load()}catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}}
-async function collect(iv,p){const raw=window.prompt('قيمة التحصيل الآن (المستحق '+fmt(p.amt)+' جنيه)',String(p.amt));if(raw===null)return;const amount=Number(raw),current=Number(p.amt);if(!(amount>0)||amount>current)return E('قيمة التحصيل غير صحيحة.');E('');N('');B(true);try{const left=Number((current-amount).toFixed(2));if(left<=0){const{error}=await supabase.from('installments').update({done:true}).eq('id',p.id);if(error)throw error}else{let{error}=await supabase.from('installments').update({amt:left}).eq('id',p.id);if(error)throw error;({error}=await supabase.from('installments').insert({invoice_id:iv.id,n:-(inst.length+1),amt:amount,due_date:today(),done:true}));if(error)throw error}const{error}=await supabase.from('invoices').update({remain:Math.max(0,Number(iv.remain||0)-amount)}).eq('id',iv.id);if(error)throw error;N('تم تسجيل التحصيل: '+fmt(amount)+' جنيه.');await load()}catch(e){E(e.message||'تعذر تسجيل التحصيل.')}finally{B(false)}}
+
+const rows=useMemo(()=>customers.map(c=>{
+ const inv=invoices.filter(x=>String(x.customer_id)===String(c.id));
+ const ids=new Set(inv.map(x=>String(x.id)));
+ const ps=inst.filter(x=>ids.has(String(x.invoice_id)));
+ const total=inv.reduce((s,x)=>s+Number(x.price||0),0);
+ const remain=inv.reduce((s,x)=>s+Math.max(0,Number(x.remain??(Number(x.price||0)-Number(x.down||0)))),0);
+ const paid=Math.max(0,total-remain);
+ const next=ps.filter(x=>!x.done).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;
+ return {c,inv,ps,total,paid,remain,next};
+}).filter(x=>!search.trim()||x.c.name.toLowerCase().includes(search.trim().toLowerCase())||String(x.c.phone||'').includes(search.trim())),[customers,invoices,inst,search]);
+
+const selected=rows.find(x=>String(x.c.id)===String(selectedCustomer))||null;
+
+async function saveCustomer(e){
+ e.preventDefault();E('');N('');
+ if(!customer.name.trim())return E('اكتب اسم العميل.');
+ B(true);
+ const{error}=await supabase.from('customers').insert({name:customer.name.trim(),phone:customer.phone.trim()||null,address:customer.address.trim()||null,national_id:customer.national_id.trim()||null});
+ B(false);
+ if(error)return E(error.message);
+ F({name:'',phone:'',address:'',national_id:''});SCF(false);N('تمت إضافة العميل.');await load();
+}
+async function savePlan(e){
+ e.preventDefault();E('');N('');
+ const price=Number(plan.price),down=Number(plan.down||0),months=Number(plan.months),monthly=Number(plan.monthly);
+ const old=history.filter(x=>x.amount!=='').map(x=>({amt:Number(x.amount),date:x.date}));
+ const oldTotal=old.reduce((s,x)=>s+x.amt,0);
+ if(!plan.customer_id)return E('اختر العميل.');
+ if(!plan.item.trim())return E('اكتب الصنف.');
+ if(!(price>0)||down<0||down>price)return E('راجع السعر والمقدم.');
+ if(!Number.isInteger(months)||months<1||!(monthly>0)||!plan.first_due_date||monthly*months+0.005<price-down)return E('راجع عدد الشهور وقيمة القسط؛ إجمالي الأقساط يجب أن يغطي المتبقي بعد المقدم.');
+ if(old.some(x=>!(x.amt>0)||!x.date)||oldTotal>price-down)return E('راجع الدفعات القديمة؛ مجموعها لا يتجاوز المتبقي بعد المقدم.');
+ B(true);
+ try{
+  const remain=Number((price-down-oldTotal).toFixed(2));
+  const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:plan.item.trim(),price,down,remain,months,monthly}).select('id').single();
+  if(ie)throw ie;
+  const oldRows=old.map((x,i)=>({invoice_id:iv.id,n:-(i+1),amt:x.amt,due_date:x.date,done:true}));
+  let left=price-down-oldTotal;const schedule=[];
+  for(let n=1;n<=months&&left>0;n++){const amt=Number(Math.min(monthly,left).toFixed(2));schedule.push({invoice_id:iv.id,n,amt,due_date:addMonth(plan.first_due_date,n-1),done:false});left=Number((left-amt).toFixed(2))}
+  if(oldRows.length||schedule.length){const{error}=await supabase.from('installments').insert([...oldRows,...schedule]);if(error)throw error}
+  P({customer_id:'',item:'',price:'',down:'0',months:'12',monthly:'',first_due_date:today()});H([{amount:'',date:today()}]);SP(false);N('تم حفظ التقسيط والأقساط.');await load();
+ }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
+}
+async function collect(iv,p){
+ const raw=window.prompt('قيمة التحصيل الآن (المستحق '+fmt(p.amt)+' جنيه)',String(p.amt));
+ if(raw===null)return;
+ const amount=Number(raw),current=Number(p.amt);
+ if(!(amount>0)||amount>current)return E('قيمة التحصيل غير صحيحة.');
+ E('');N('');B(true);
+ try{
+  const left=Number((current-amount).toFixed(2));
+  if(left<=0){const{error}=await supabase.from('installments').update({done:true}).eq('id',p.id);if(error)throw error}
+  else{
+   const{error}=await supabase.from('installments').update({amt:left}).eq('id',p.id);if(error)throw error;
+   const{error:paidError}=await supabase.from('installments').insert({invoice_id:iv.id,n:-(inst.length+1),amt:amount,due_date:today(),done:true});if(paidError)throw paidError;
+  }
+  const{error}=await supabase.from('invoices').update({remain:Math.max(0,Number(iv.remain||0)-amount)}).eq('id',iv.id);if(error)throw error;
+  N('تم تسجيل التحصيل: '+fmt(amount)+' جنيه.');await load();
+ }catch(e){E(e.message||'تعذر تسجيل التحصيل.')}finally{B(false)}
+}
+
+const cardStyle={background:'#fff',border:'1px solid #e5e7eb',borderRadius:16,padding:16,boxShadow:'0 3px 12px rgba(15,23,42,.04)'};
+const primaryStyle={background:'#1d4ed8',color:'#fff',border:0,borderRadius:12,padding:'13px 18px',fontWeight:700,cursor:'pointer'};
+const mutedStyle={color:'#64748b',fontSize:13};
+const statBox={...cardStyle,padding:14,minWidth:0};
+const detailRows=selected?selected.inv.map(iv=>({...iv,payments:selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))})):[];
+const nextPayment=selected?.next;
+const nextInvoice=nextPayment?selected.inv.find(iv=>String(iv.id)===String(nextPayment.invoice_id)):null;
+
 return <section className="empty-panel customers-workspace" dir="rtl">
-<div className="section-heading"><div><h2>إدارة العملاء والأقساط</h2><p>بيانات العملاء، أرصدة التقسيط والتحصيل.</p></div><button className="refresh-button" onClick={load}>تحديث البيانات</button></div>
-<div className="inventory-actions"><button className="primary" type="button" onClick={()=>{SC(v=>!v);SP(false);E('')}}>+ إضافة عميل</button><button className="primary" type="button" onClick={()=>{SP(v=>!v);SC(false);E('')}}>+ عملية تقسيط جديدة</button></div>
-{showCustomer&&<form className="inventory-option-panel" onSubmit={saveCustomer}><h3>بيانات العميل</h3><div className="inventory-form-grid"><label>اسم العميل<input required value={customer.name} onChange={e=>F(v=>({...v,name:e.target.value}))}/></label><label>رقم التليفون<input type="tel" value={customer.phone} onChange={e=>F(v=>({...v,phone:e.target.value}))}/></label><label>العنوان<input value={customer.address} onChange={e=>F(v=>({...v,address:e.target.value}))}/></label><label>الرقم القومي<input inputMode="numeric" maxLength="14" value={customer.national_id} onChange={e=>F(v=>({...v,national_id:e.target.value}))}/></label></div><button className="primary" disabled={busy}>حفظ العميل</button></form>}
-{showPlan&&<form className="inventory-option-panel" onSubmit={savePlan}><h3>عملية تقسيط لعميل موجود</h3><div className="inventory-form-grid"><label>العميل<select required value={plan.customer_id} onChange={e=>P(v=>({...v,customer_id:e.target.value}))}><option value="">اختر العميل</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone||'بدون تليفون'}</option>)}</select></label><label>الصنف<input required value={plan.item} onChange={e=>P(v=>({...v,item:e.target.value}))}/></label><label>إجمالي السعر<input required type="number" min="0.01" step="0.01" value={plan.price} onChange={e=>P(v=>({...v,price:e.target.value}))}/></label><label>المقدم<input type="number" min="0" step="0.01" value={plan.down} onChange={e=>P(v=>({...v,down:e.target.value}))}/></label><label>عدد الشهور<input required type="number" min="1" step="1" value={plan.months} onChange={e=>P(v=>({...v,months:e.target.value}))}/></label><label>قيمة القسط<input required type="number" min="0.01" step="0.01" value={plan.monthly} onChange={e=>P(v=>({...v,monthly:e.target.value}))}/></label><label>تاريخ أول قسط<input required type="date" value={plan.first_due_date} onChange={e=>P(v=>({...v,first_due_date:e.target.value}))}/></label></div>
-<div className="inventory-option-panel"><h3>أقساط قديمة مدفوعة من الدفتر (اختياري)</h3><p className="muted">سجل كل دفعة قديمة بقيمتها وتاريخها، وسيتم خصمها من الرصيد.</p>{history.map((x,i)=><div className="inventory-form-grid" key={i}><label>قيمة الدفعة<input type="number" min="0.01" step="0.01" value={x.amount} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,amount:e.target.value}:v))}/></label><label>تاريخ الدفع<input type="date" value={x.date} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,date:e.target.value}:v))}/></label><button type="button" className="refresh-button" onClick={()=>H(a=>a.filter((_,n)=>n!==i))}>حذف الدفعة</button></div>)}<button type="button" className="refresh-button" onClick={()=>H(a=>[...a,{amount:'',date:today()}])}>+ إضافة دفعة قديمة</button></div><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':'حفظ التقسيط والأقساط'}</button></form>}
-{error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
-<label className="inventory-filters">بحث بالاسم أو التليفون<input value={search} onChange={e=>Q(e.target.value)} placeholder="ابحث عن العميل..."/></label>
-<div className="data-list">{rows.length?rows.map(r=><article className="inventory-option-panel" key={r.c.id}><div className="section-heading"><div><h3>{r.c.name}</h3><p>{r.c.phone||'بدون تليفون'}{r.c.address?' · '+r.c.address:''}</p></div><button className="refresh-button" onClick={()=>X(v=>v===r.c.id?null:r.c.id)}>{expanded===r.c.id?'إخفاء التفاصيل':'تفاصيل العميل'}</button></div><div className="stat-grid"><article className="stat"><span>إجمالي المطلوب</span><strong>{fmt(r.total)} ج</strong></article><article className="stat"><span>المدفوع</span><strong>{fmt(r.paid)} ج</strong></article><article className="stat"><span>المتبقي</span><strong>{fmt(r.remain)} ج</strong></article><article className="stat"><span>أقرب قسط</span><strong style={r.overdue?{color:'#c62828'}:undefined}>{r.next?fmt(r.next.amt)+' ج':'—'}</strong><small className={r.overdue?'overdue-text':''}>{r.next?r.next.due_date:'لا يوجد قسط قادم'}</small></article></div>{r.overdue&&<p className="error">يوجد قسط متأخر على هذا العميل.</p>}
-{expanded===r.c.id&&<div className="data-list">{r.inv.map(iv=><div className="data-row" key={iv.id}><div><b>{iv.item}</b><small>الإجمالي {fmt(iv.price)} · المقدم {fmt(iv.down)} · المتبقي {fmt(iv.remain)}</small><div className="data-list">{r.ps.filter(p=>String(p.invoice_id)===String(iv.id)).sort((a,b)=>a.due_date.localeCompare(b.due_date)).map(p=><div className="data-row" key={p.id}><div><span>{p.n<0?'دفعة مسجلة':'قسط '+p.n} · {fmt(p.amt)} ج</span><small>{p.due_date} · {p.done?'مدفوع':'غير مدفوع'}</small></div>{!p.done&&<button className="primary" type="button" disabled={busy} onClick={()=>collect(iv,p)}>تحصيل</button>}</div>)}</div></div></div>)}</div>}</article>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
-<small className="muted">جميع المبالغ بالجنيه المصري. الدفعات القديمة تحفظ كأقساط مدفوعة بتاريخها.</small></section>
+ <div className="section-heading"><div><h2>إدارة العملاء والأقساط</h2><p>بيانات العملاء، أرصدة التقسيط والتحصيل.</p></div><button className="refresh-button" onClick={load}>تحديث البيانات</button></div>
+ <div className="inventory-actions"><button className="primary" type="button" onClick={()=>{SCF(v=>!v);SP(false);E('')}}>+ إضافة عميل</button><button className="primary" type="button" onClick={()=>{SP(v=>!v);SCF(false);E('')}}>+ عملية تقسيط جديدة</button></div>
+ {showCustomer&&<form className="inventory-option-panel" onSubmit={saveCustomer}><h3>بيانات العميل</h3><div className="inventory-form-grid"><label>اسم العميل<input required value={customer.name} onChange={e=>F(v=>({...v,name:e.target.value}))}/></label><label>رقم التليفون<input type="tel" value={customer.phone} onChange={e=>F(v=>({...v,phone:e.target.value}))}/></label><label>العنوان<input value={customer.address} onChange={e=>F(v=>({...v,address:e.target.value}))}/></label><label>الرقم القومي<input inputMode="numeric" maxLength="14" value={customer.national_id} onChange={e=>F(v=>({...v,national_id:e.target.value}))}/></label></div><button className="primary" disabled={busy}>حفظ العميل</button></form>}
+ {showPlan&&<form className="inventory-option-panel" onSubmit={savePlan}><h3>عملية تقسيط لعميل موجود</h3><div className="inventory-form-grid"><label>العميل<select required value={plan.customer_id} onChange={e=>P(v=>({...v,customer_id:e.target.value}))}><option value="">اختر العميل</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} — {c.phone||'بدون تليفون'}</option>)}</select></label><label>الصنف<input required value={plan.item} onChange={e=>P(v=>({...v,item:e.target.value}))}/></label><label>إجمالي السعر<input required type="number" min="0.01" step="0.01" value={plan.price} onChange={e=>P(v=>({...v,price:e.target.value}))}/></label><label>المقدم<input type="number" min="0" step="0.01" value={plan.down} onChange={e=>P(v=>({...v,down:e.target.value}))}/></label><label>عدد الشهور<input required type="number" min="1" step="1" value={plan.months} onChange={e=>P(v=>({...v,months:e.target.value}))}/></label><label>قيمة القسط<input required type="number" min="0.01" step="0.01" value={plan.monthly} onChange={e=>P(v=>({...v,monthly:e.target.value}))}/></label><label>تاريخ أول قسط<input required type="date" value={plan.first_due_date} onChange={e=>P(v=>({...v,first_due_date:e.target.value}))}/></label></div><div className="inventory-option-panel"><h3>أقساط قديمة مدفوعة من الدفتر (اختياري)</h3><p className="muted">سجل كل دفعة قديمة بقيمتها وتاريخها، وسيتم خصمها من الرصيد.</p>{history.map((x,i)=><div className="inventory-form-grid" key={i}><label>قيمة الدفعة<input type="number" min="0.01" step="0.01" value={x.amount} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,amount:e.target.value}:v))}/></label><label>تاريخ الدفع<input type="date" value={x.date} onChange={e=>H(a=>a.map((v,n)=>n===i?{...v,date:e.target.value}:v))}/></label><button type="button" className="refresh-button" onClick={()=>H(a=>a.filter((_,n)=>n!==i))}>حذف الدفعة</button></div>)}<button type="button" className="refresh-button" onClick={()=>H(a=>[...a,{amount:'',date:today()}])}>+ إضافة دفعة قديمة</button></div><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':'حفظ التقسيط والأقساط'}</button></form>}
+ {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
+ {selected?<>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 16px'}}><button className="refresh-button" onClick={()=>{SC(null);OI(null);E('');N('')}}>← العودة لقائمة العملاء</button><span style={mutedStyle}>ملف العميل</span></div>
+  <div style={{...cardStyle,display:'flex',justifyContent:'space-between',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:14}}>
+   <div><h2 style={{margin:'0 0 7px',fontSize:22}}>{selected.c.name}</h2><div style={{color:'#475569',direction:'ltr',textAlign:'right'}}>{selected.c.phone||'لا يوجد رقم هاتف'}</div>{selected.c.address&&<div style={{...mutedStyle,marginTop:6}}>{selected.c.address}</div>}</div>
+   <div style={{display:'flex',gap:9,flexWrap:'wrap'}}>{selected.c.phone&&<><a href={'tel:'+selected.c.phone} style={{...primaryStyle,textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>☎ اتصال</a><a href={'https://wa.me/'+selected.c.phone.replace(/\D/g,'')} target="_blank" rel="noreferrer" style={{...primaryStyle,background:'#15803d',textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>واتساب</a></>}</div>
+  </div>
+  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
+   <div style={statBox}><div style={mutedStyle}>الإجمالي</div><strong style={{display:'block',fontSize:22,marginTop:8}}>{fmt(selected.total)} ج</strong></div>
+   <div style={statBox}><div style={mutedStyle}>المدفوع</div><strong style={{display:'block',fontSize:22,marginTop:8,color:'#15803d'}}>{fmt(selected.paid)} ج</strong></div>
+   <div style={statBox}><div style={mutedStyle}>الباقي</div><strong style={{display:'block',fontSize:22,marginTop:8,color:selected.remain>0?'#b45309':'#15803d'}}>{fmt(selected.remain)} ج</strong></div>
+  </div>
+  {nextPayment&&nextInvoice?<div style={{...cardStyle,border:'2px solid #bfdbfe',background:'linear-gradient(135deg,#eff6ff,#fff)',marginBottom:16}}>
+   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><b style={{color:'#1d4ed8'}}>القسط القادم</b><span style={{...mutedStyle,color:nextPayment.due_date<today()?'#b91c1c':'#475569'}}>{nextPayment.due_date<today()?'متأخر':'موعد الاستحقاق'}</span></div>
+   <div style={{fontSize:30,fontWeight:800,margin:'10px 0 4px'}}>{fmt(nextPayment.amt)} جنيه</div>
+   <div style={{color:'#475569',marginBottom:13}}>{dateLabel(nextPayment.due_date)} · {nextInvoice.item}</div>
+   <button type="button" disabled={busy} onClick={()=>collect(nextInvoice,nextPayment)} style={{...primaryStyle,width:'100%',fontSize:17,padding:16,opacity:busy?.65:1}}>تسجيل دفع القسط</button>
+  </div>:<div style={{...cardStyle,marginBottom:16,color:'#15803d'}}>لا توجد أقساط غير مدفوعة على هذا العميل.</div>}
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0 12px'}}><h3 style={{margin:0}}>فواتير العميل</h3><span style={mutedStyle}>{detailRows.length} فاتورة</span></div>
+  {detailRows.length?detailRows.map(iv=><article key={iv.id} style={{...cardStyle,marginBottom:10,padding:0,overflow:'hidden'}}>
+   <button type="button" onClick={()=>OI(v=>String(v)===String(iv.id)?null:String(iv.id))} style={{width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:16,border:0,background:'#fff',textAlign:'right',cursor:'pointer',color:'#0f172a'}}>
+    <span><b style={{display:'block',fontSize:16}}>{iv.item||'فاتورة بدون اسم صنف'}</b><small style={{color:'#64748b'}}>الإجمالي {fmt(iv.price)} ج · المقدم {fmt(iv.down)} ج · القسط {fmt(iv.monthly)} ج</small></span><span style={{fontSize:20,color:'#64748b'}}>{String(openInvoice)===String(iv.id)?'−':'+'}</span>
+   </button>
+   {String(openInvoice)===String(iv.id)&&<div style={{padding:'0 14px 14px',borderTop:'1px solid #e5e7eb'}}>
+    <div style={{display:'flex',gap:14,flexWrap:'wrap',padding:'12px 2px',fontSize:13,color:'#475569'}}><span>إجمالي الفاتورة: <b>{fmt(iv.price)} ج</b></span><span>المقدم: <b>{fmt(iv.down)} ج</b></span><span>قيمة القسط: <b>{fmt(iv.monthly)} ج</b></span><span>المتبقي: <b>{fmt(iv.remain)} ج</b></span></div>
+    {iv.payments.length?iv.payments.map(p=>{
+     const late=!p.done&&p.due_date<today(),upcoming=!p.done&&!late;
+     const color=p.done?'#15803d':late?'#b91c1c':'#64748b',bg=p.done?'#f0fdf4':late?'#fef2f2':'#f8fafc';
+     return <div key={p.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',padding:'11px 12px',marginTop:8,borderRadius:12,background:bg,border:'1px solid '+(p.done?'#bbf7d0':late?'#fecaca':'#e2e8f0')}}>
+      <div style={{display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:18,color}}>{p.done?'✓':late?'!':'○'}</span><div><b style={{color}}>{p.n<0?'دفعة مسجلة':'القسط '+p.n} · {fmt(p.amt)} جنيه</b><div style={{fontSize:12,color:'#64748b',marginTop:3}}>{dateLabel(p.due_date)}{p.done?' · مدفوع':late?' · متأخر '+daysLate(p.due_date)+' يوم':' · قادم'}</div></div></div>
+      {p.done?<span style={{fontWeight:700,color:'#15803d'}}>مدفوع</span>:late?<button type="button" disabled={busy} onClick={()=>collect(iv,p)} style={{...primaryStyle,background:'#b91c1c',padding:'9px 14px'}}>دفع القسط</button>:<span style={{fontSize:12,color:'#64748b',background:'#e2e8f0',borderRadius:20,padding:'6px 10px'}}>قادم</span>}
+     </div>
+    }):<p style={mutedStyle}>لا توجد أقساط مسجلة لهذه الفاتورة.</p>}
+   </div>}
+  </article>):<div style={cardStyle}>لا توجد فواتير مسجلة لهذا العميل حتى الآن.</div>}
+ </>:<>
+  <label className="inventory-filters">بحث بالاسم أو التليفون<input value={search} onChange={e=>Q(e.target.value)} placeholder="ابحث عن العميل..."/></label>
+  <div className="data-list">{rows.length?rows.map(r=><article className="inventory-option-panel" key={r.c.id}><div className="section-heading"><div><h3>{r.c.name}</h3><p>{r.c.phone||'بدون تليفون'}{r.c.address?' · '+r.c.address:''}</p></div><button className="primary" onClick={()=>{SC(r.c.id);OI(null);E('');N('')}}>فتح ملف العميل</button></div><div className="stat-grid"><article className="stat"><span>الإجمالي</span><strong>{fmt(r.total)} ج</strong></article><article className="stat"><span>المدفوع</span><strong>{fmt(r.paid)} ج</strong></article><article className="stat"><span>الباقي</span><strong>{fmt(r.remain)} ج</strong></article></div></article>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
+ </>}
+ <small className="muted">جميع المبالغ بالجنيه المصري. بيانات العميل والفواتير والأقساط تُقرأ مباشرة من قاعدة البيانات.</small>
+</section>;
 }
