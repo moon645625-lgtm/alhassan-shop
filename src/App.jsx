@@ -239,28 +239,25 @@ function InventoryWorkspace() {
 
   const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
   function cleanImportedLine(raw){
-    let s=String(raw||'').replace(/^\\s*(?:[-*•▪]+\\s*)?/,'').trim();
+    let s=String(raw||'').trim();
     if(!s)return '';
-    // Remove leading price/currency or a standalone numeric list/price prefix only.
-    s=s.replace(/^\\s*(?:(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)?(?:\\s*[-:.)،]+\\s*|\\s+)/i,'');
-    s=s.replace(/^\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*\\d[\\d,]*(?:\\.\\d+)?\\s*/i,'');
-    // Trailing numbers are removed only when clearly marked as a price.
-    s=s.replace(/\\s*(?:[-–—|:،]\\s*)?(?:السعر\\s*:?\\s*)?\\d[\\d,]*(?:\\.\\d+)?\\s*(?:جنيه|جنيهات|ج\\.?م\\.?|EGP|LE|KD|د\\.?ك\\.?|د\\.?إ)\\s*$/i,'');
-    s=s.replace(/\\s+/g,' ').replace(/^[\\s,،:;؛|–—-]+|[\\s,،:;؛|–—-]+$/g,'').trim();
+    // Supported formats: product name, or price: product name.
+    // Remove a leading price only when it is explicitly separated from the name.
+    s=s.replace(/^\s*(?:السعر\s*[:：]\s*)?(?:جنيه|جنيهات|ج\.?م\.?|EGP|LE|KD|د\.?ك\.?|د\.?إ)?\s*\d[\d,]*(?:\.\d+)?\s*(?:جنيه|جنيهات|ج\.?م\.?|EGP|LE|KD|د\.?ك\.?|د\.?إ)?\s*[:：]\s*/i,'');
+    s=s.replace(/^\s*(?:[-*•▪]+|\d+[.)、])\s*/,'');
+    s=s.replace(/\s+/g,' ').trim();
     if(!s)return '';
-    const low=s.toLocaleLowerCase('ar');
     const skipPatterns=[
-      /^(?:اسماء المنتجات|قائمة المنتجات|المنتجات|المخزون|عروض|عرض خاص|خصومات|خصم|اعلان|إعلان|تابعونا|للطلب|للحجز|للتواصل|اتصل بنا|العنوان|الموقع|فرعنا|فروعنا|مطلوب|متاح الآن|شكرا|شكرًا)\\b/,
-      /(?:عرض لفترة محدودة|الحق العرض|خصم يصل|اطلب الآن|اطلب الان|متوفر لدينا|زورونا|تابعونا|صفحتنا|واتساب|whatsapp|facebook|instagram|www\\.|https?:)/i,
-      /(?:تليفون|تلفون|هاتف|موبايل|للاتصال|للتواصل|العنوان|شارع|منطقة|محافظة|قطعة|بلوك|عمارة|بجوار|أمام|امام)\\s*[:：-]?/i,
-      /(?:^|\\s)(?:01[0125]\\d{8}|\\+?20\\s?1[0125]\\d{8}|\\d{8,})$/
+      /^(?:اسماء المنتجات|قائمة المنتجات|المنتجات|المخزون|عروض|عرض خاص|خصومات|خصم|اعلان|إعلان|تابعونا|للطلب|للحجز|للتواصل|اتصل بنا|العنوان|الموقع|فرعنا|فروعنا|مطلوب|متاح الآن|شكرا|شكرًا)\b/i,
+      /(?:عرض لفترة محدودة|الحق العرض|خصم يصل|اطلب الآن|اطلب الان|متوفر لدينا|زورونا|تابعونا|صفحتنا|واتساب|whatsapp|facebook|instagram|www\.|https?:)/i,
+      /(?:تليفون|تلفون|هاتف|موبايل|للاتصال|للتواصل|العنوان|شارع|منطقة|محافظة|قطعة|بلوك|عمارة|بجوار|أمام|امام)\s*[:：-]?/i,
+      /(?:^|\s)(?:01[0125]\d{8}|\+?20\s?1[0125]\d{8}|\d{8,})$/
     ];
     if(skipPatterns.some(re=>re.test(s)))return '';
-    if(/^(?:القسم|التصنيف|اسم الصنف|اسم المنتج|السعر|الكمية|ملاحظات)\\s*[:：]?$/i.test(s))return '';
+    if(/^(?:القسم|التصنيف|اسم الصنف|اسم المنتج|السعر|الكمية|ملاحظات)\s*[:：]?$/i.test(s))return '';
     if(s.length<2||s.length>180)return '';
-    // Phone-like strings and address-only lines are not product names.
-    if(/(?:^|\\s)(?:01[0125]\\d{8}|\\+?20\\s?1[0125]\\d{8})(?:\\s|$)/.test(s))return '';
-    if(/^(?:الكويت|القاهرة|الجيزة|حولي|الفروانية|العاصمة|شارع|قطعة|منطقة)\\b/i.test(s))return '';
+    if(/(?:^|\s)(?:01[0125]\d{8}|\+?20\s?1[0125]\d{8})(?:\s|$)/.test(s))return '';
+    if(/^(?:الكويت|القاهرة|الجيزة|حولي|الفروانية|العاصمة|شارع|قطعة|منطقة)\b/i.test(s))return '';
     return s;
   }
   function buildImportPreview(){
