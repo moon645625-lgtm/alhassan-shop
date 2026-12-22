@@ -264,7 +264,7 @@ function InventoryWorkspace() {
     setError('');setNotice('');
     if(!importDepartment.trim())return setError('اختر القسم أولاً.');
     if(!importCategory.trim())return setError('اكتب أو اختر التصنيف أولاً.');
-    const cleaned=importText.split(/\\r?\\n/).map(cleanImportedLine).filter(Boolean);
+    const cleaned=importText.split(/\r?\n/).map(cleanImportedLine).filter(Boolean);
     const unique=new Map();
     cleaned.forEach(name=>{const key=normalizeProductName(name);if(key&&!unique.has(key))unique.set(key,name);});
     const existing=new Set(items.filter(x=>(x.department||'غير مصنف')===importDepartment.trim()&&(x.category||x.cat||'')===importCategory.trim()).map(x=>normalizeProductName(x.name)));
