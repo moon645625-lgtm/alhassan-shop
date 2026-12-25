@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import CustomersWorkspace from './CustomersWorkspace.jsx';
 import { createClient } from '@supabase/supabase-js';
-import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck } from 'lucide-react';
+import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet } from 'lucide-react';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -98,9 +98,12 @@ function InvoiceWorkspace({ mode }) {
       const { data, error: rpcError } = await supabase.rpc(rpcName, args);
       if (rpcError) throw rpcError;
       const result = Array.isArray(data) ? data[0] : data;
-      if (!purchase && invoiceType === 'cash') {
-        const { error: cashError } = await supabase.from('cash').insert({ description: `فاتورة كاش رقم ${result?.invoice_id ?? ''} - ${partners.find(p=>String(p.id)===String(partnerId))?.name || 'عميل'}`, amt: Number(total.toFixed(2)), dir: 1 });
-        if (cashError) throw new Error('تم حفظ فاتورة البيع، لكن تعذر تسجيل إجماليها في الخزينة: ' + cashError.message);
+      if (!purchase) {
+        const cashAmount = invoiceType === 'cash' ? total : paidNumber;
+        if (cashAmount > 0) {
+          const { error: cashError } = await supabase.from('cash').insert({ description: invoiceType === 'cash' ? `فاتورة كاش رقم ${result?.invoice_id ?? ''} - ${partners.find(p=>String(p.id)===String(partnerId))?.name || 'عميل'}` : `مقدم فاتورة تقسيط رقم ${result?.invoice_id ?? ''} - ${partners.find(p=>String(p.id)===String(partnerId))?.name || 'عميل'}`, amt: Number(cashAmount.toFixed(2)), dir: 1 });
+          if (cashError) throw new Error('تم حفظ فاتورة البيع، لكن تعذر تسجيل المبلغ في الخزينة: ' + cashError.message);
+        }
       }
       setMessage(`تم حفظ الفاتورة بنجاح. رقم الفاتورة: ${result?.invoice_id ?? '—'} | الإجمالي: ${Number(result?.total ?? total).toFixed(2)} | المدفوع: ${paidNumber.toFixed(2)} | المتبقي: ${Number(result?.remaining ?? total-paidNumber).toFixed(2)} جنيه`);
       setLines([]); setPaid('0'); setPartnerId(''); setInvoiceType('cash');
@@ -374,6 +377,17 @@ function InventoryWorkspace() {
   </section>;
 }
 
+
+function CashWorkspace({supabase}) {
+ const [rows,setRows]=useState([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [direction,setDirection]=useState('1'),[description,setDescription]=useState(''),[amount,setAmount]=useState('');
+ async function load(){setError('');const {data,error}=await supabase.from('cash').select('id,description,amt,dir,created_at').order('created_at',{ascending:false});if(error){setError(error.message);return;}setRows(data||[]);}
+ useEffect(()=>{load();},[]);
+ const incoming=rows.filter(x=>Number(x.dir)===1).reduce((s,x)=>s+Number(x.amt||0),0),outgoing=rows.filter(x=>Number(x.dir)===-1).reduce((s,x)=>s+Number(x.amt||0),0);
+ async function add(e){e.preventDefault();setError('');setNotice('');const n=Number(amount);if(!description.trim()||!(n>0)||!Number.isFinite(n)){setError('اكتب البيان ومبلغًا صحيحًا أكبر من صفر.');return;}setBusy(true);const {error}=await supabase.from('cash').insert({description:description.trim(),amt:Number(n.toFixed(2)),dir:Number(direction)});setBusy(false);if(error){setError(error.message);return;}setDescription('');setAmount('');setNotice('تم تسجيل الحركة في الخزينة.');await load();}
+ return <section className="empty-panel" dir="rtl"><div className="section-heading"><div><h2>الخزينة</h2><p>حركة النقدية المسجلة.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div><div className="stat-grid"><article className="stat"><span>الرصيد الحالي</span><strong>{(incoming-outgoing).toLocaleString('ar-EG',{maximumFractionDigits:2})} ج</strong></article><article className="stat"><span>إجمالي الداخل</span><strong>{incoming.toLocaleString('ar-EG',{maximumFractionDigits:2})} ج</strong></article><article className="stat"><span>إجمالي الخارج</span><strong>{outgoing.toLocaleString('ar-EG',{maximumFractionDigits:2})} ج</strong></article></div><form className="inventory-option-panel" onSubmit={add}><h3>إضافة حركة يدوية</h3><div className="inventory-form-grid"><label>نوع الحركة<select value={direction} onChange={e=>setDirection(e.target.value)}><option value="1">داخل</option><option value="-1">خارج</option></select></label><label>البيان<input value={description} onChange={e=>setDescription(e.target.value)} required/></label><label>المبلغ<input type="number" min="0.01" step="0.01" value={amount} onChange={e=>setAmount(e.target.value)} required/></label></div><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':'حفظ الحركة'}</button></form>{error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}<h3>الحركات من الأحدث للأقدم</h3>{rows.length?<div className="data-list">{rows.map(x=><div className="data-row" key={x.id}><span><b>{x.description||'حركة نقدية'}</b><small>{x.created_at?new Date(x.created_at).toLocaleString('ar-EG'):'—'}</small></span><b style={{color:Number(x.dir)===1?'#15803d':'#b91c1c'}}>{Number(x.dir)===1?'+':'−'}{Number(x.amt||0).toLocaleString('ar-EG',{maximumFractionDigits:2})} ج</b></div>)}</div>:<p className="muted">لا توجد حركات مسجلة.</p>}</section>;
+}
+
 export default function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -581,7 +595,7 @@ export default function App() {
     {!showStaffSignup && <small>تسجيل الموظف يتطلب كود دعوة صالحًا من المدير.</small>}
   </form></main>;
 
-  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
+  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'cash',label:'الخزينة',icon:Wallet},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
   return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<><div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>المبيعات اليومية</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':dashboard.salesCount+' عملية · افتح تقرير اليوم'}</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>فتح إدارة العملاء</small></button>
@@ -596,5 +610,5 @@ export default function App() {
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
-  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='inventory' ? <InventoryWorkspace/> : section==='customers' ? <CustomersWorkspace supabase={supabase} initialReportDate={dashboardToday} initialReportMode="day"/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
+  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='inventory' ? <InventoryWorkspace/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} initialReportDate={dashboardToday} initialReportMode="day"/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
 }
