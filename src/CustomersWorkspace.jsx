@@ -9,7 +9,7 @@ const phoneKey=v=>String(v??'').replace(/\D/g,'');
 const addMonth=(s,n)=>{const d=new Date(s+'T12:00:00'),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)};
 
 export default function CustomersWorkspace({supabase,initialReportDate,initialReportMode}){
-const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[invoiceItems,II]=useState([]),[search,Q]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[invoiceItems,II]=useState([]),[searchName,SN]=useState(''),[searchPhone,SPH]=useState(''),[searchAddress,SAD]=useState(''),[searchNationalId,SNI]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
 const[customer,F]=useState({name:'',phone:'',address:'',national_id:''});
 const[plan,P]=useState({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});
 const[products,PR]=useState([{name:'',price:''}]);
@@ -63,7 +63,7 @@ const rows=useMemo(()=>customers.map(c=>{
  const paid=Math.max(0,total-remain);
  const next=ps.filter(x=>!x.done).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;
  return {c,inv,ps,total,paid,remain,next};
-}).filter(x=>!search.trim()||x.c.name.toLowerCase().includes(search.trim().toLowerCase())||String(x.c.phone||'').includes(search.trim())),[customers,invoices,inst,search]);
+}).filter(x=>(!searchName.trim()||String(x.c.name||'').toLowerCase().includes(searchName.trim().toLowerCase()))&&(!searchPhone.trim()||String(x.c.phone||'').includes(searchPhone.trim()))&&(!searchAddress.trim()||String(x.c.address||'').toLowerCase().includes(searchAddress.trim().toLowerCase()))&&(!searchNationalId.trim()||String(x.c.national_id||'').includes(searchNationalId.trim())),[customers,invoices,inst,searchName,searchPhone,searchAddress,searchNationalId]);
 
 const dueRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date===today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
 const overdueRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date<today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
@@ -83,6 +83,17 @@ async function saveCustomer(e){
  B(false);
  if(error)return E(error.message);
  F({name:'',phone:'',address:'',national_id:''});SCF(false);N('تمت إضافة العميل.');await load();
+}
+async function updateCustomer(e){
+ e.preventDefault();E('');N('');
+ if(!selectedCustomer||!customer.name.trim())return E('اكتب اسم العميل.');
+ const normalizedPhone=phoneKey(customer.phone);
+ if(normalizedPhone&&customers.some(c=>String(c.id)!==String(selectedCustomer)&&phoneKey(c.phone)===normalizedPhone))return E('رقم التليفون مسجل بالفعل لعميل آخر.');
+ B(true);
+ const{error}=await supabase.from('customers').update({name:customer.name.trim(),phone:customer.phone.trim()||null,address:customer.address.trim()||null,national_id:customer.national_id.trim()||null}).eq('id',selectedCustomer);
+ B(false);
+ if(error)return E(error.message);
+ SCF(false);N('تم تحديث بيانات العميل.');await load();
 }
 async function savePlan(e){
  e.preventDefault();E('');N('');
@@ -238,9 +249,9 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 16px'}}><button className="refresh-button" onClick={()=>{SC(null);OI(null);DII(null);DT('invoices');IFL('all');WT('customers');E('');N('')}}>← العودة لقائمة العملاء</button><span style={mutedStyle}>ملف العميل</span></div>
   <div style={{...cardStyle,display:'flex',justifyContent:'space-between',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:14}}>
    <div><h2 style={{margin:'0 0 7px',fontSize:22}}>{selected.c.name}</h2><div style={{color:'#475569',direction:'ltr',textAlign:'right'}}>{selected.c.phone||'لا يوجد رقم هاتف'}</div>{selected.c.address&&<div style={{...mutedStyle,marginTop:6}}>{selected.c.address}</div>}</div>
-   <div style={{display:'flex',gap:9,flexWrap:'wrap'}}>{selected.c.phone&&<><a href={'tel:'+selected.c.phone} style={{...primaryStyle,textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>☎ اتصال</a><a href={'https://wa.me/'+selected.c.phone.replace(/\D/g,'')} target="_blank" rel="noreferrer" style={{...primaryStyle,background:'#15803d',textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>واتساب</a></>}</div>
+   <div style={{display:'flex',gap:9,flexWrap:'wrap'}}><button type="button" className="refresh-button" onClick={()=>{F({name:selected.c.name||'',phone:selected.c.phone||'',address:selected.c.address||'',national_id:selected.c.national_id||''});SCF(v=>!v);E('');N('')}}>تعديل البيانات</button>{selected.c.phone&&<><a href={'tel:'+selected.c.phone} style={{...primaryStyle,textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>☎ اتصال</a><a href={'https://wa.me/'+selected.c.phone.replace(/\D/g,'')} target="_blank" rel="noreferrer" style={{...primaryStyle,background:'#15803d',textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>واتساب</a></>}</div>
   </div>
-  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
+  {showCustomer&&<form className="inventory-option-panel" onSubmit={updateCustomer}><h3>تعديل بيانات العميل</h3><div className="inventory-form-grid"><label>اسم العميل<input required value={customer.name} onChange={e=>F(v=>({...v,name:e.target.value}))}/></label><label>رقم التليفون<input type="tel" value={customer.phone} onChange={e=>F(v=>({...v,phone:e.target.value}))}/></label><label>العنوان<input value={customer.address} onChange={e=>F(v=>({...v,address:e.target.value}))}/></label><label>الرقم القومي<input inputMode="numeric" maxLength="14" value={customer.national_id} onChange={e=>F(v=>({...v,national_id:e.target.value}))}/></label></div><div style={{display:'flex',gap:8}}><button className="primary" disabled={busy}>حفظ التعديلات</button><button type="button" className="refresh-button" onClick={()=>SCF(false)}>إلغاء</button></div></form>}<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
    <div style={statBox}><div style={mutedStyle}>الإجمالي</div><strong style={{display:'block',fontSize:22,marginTop:8}}>{fmt(selected.total)} ج</strong></div>
    <div style={statBox}><div style={mutedStyle}>المدفوع</div><strong style={{display:'block',fontSize:22,marginTop:8,color:'#15803d'}}>{fmt(selected.paid)} ج</strong></div>
    <div style={statBox}><div style={mutedStyle}>الباقي</div><strong style={{display:'block',fontSize:22,marginTop:8,color:selected.remain>0?'#b45309':'#15803d'}}>{fmt(selected.remain)} ج</strong></div>
@@ -275,8 +286,8 @@ return <section className="empty-panel customers-workspace" dir="rtl">
  </div>:<div style={{display:'flex',alignItems:'center',gap:8}}>{late&&<b style={{color:'#b91c1c',fontSize:12}}>متأخر {daysLate(p.due_date)} يوم</b>}<button type="button" disabled={busy} onClick={()=>collect(iv,p)} style={{...primaryStyle,background:late?'#b91c1c':'#1d4ed8',padding:'9px 14px'}}>تسجيل الدفع</button></div>}</div>}):<p className="muted">لا توجد أقساط في هذه الفلترة.</p>})()}
   </div>}
  </>:<>
-  <label className="inventory-filters">بحث بالاسم أو التليفون<input value={search} onChange={e=>Q(e.target.value)} placeholder="ابحث عن العميل..."/></label>
-  <div className="data-list">{rows.length?rows.map(r=><article className="customer-compact-row" key={r.c.id}><div><h3 style={{margin:'0 0 4px'}}>{r.c.name}</h3><p style={{margin:0,color:'#64748b'}}>{r.c.phone||'بدون تليفون'}</p></div><div className="customer-compact-balance"><span>الباقي عليه</span><b>{fmt(r.remain)} ج</b></div><button className="primary" onClick={()=>{SC(r.c.id);OI(null);DII(null);DT('invoices');IFL('all');E('');N('')}}>تفاصيل</button></article>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
+  <div className="inventory-option-panel customer-search-grid"><label>الرقم القومي<input inputMode="numeric" value={searchNationalId} onChange={e=>SNI(e.target.value)} placeholder="ابحث بالرقم القومي"/></label><label>رقم التليفون<input type="tel" value={searchPhone} onChange={e=>SPH(e.target.value)} placeholder="ابحث برقم التليفون"/></label><label>الاسم<input value={searchName} onChange={e=>SN(e.target.value)} placeholder="ابحث باسم العميل"/></label><label>العنوان<input value={searchAddress} onChange={e=>SAD(e.target.value)} placeholder="ابحث بالعنوان"/></label></div>
+  <div className="data-list">{rows.length?rows.map(r=><button type="button" className="customer-compact-row" key={r.c.id} onClick={()=>{SC(r.c.id);OI(null);DII(null);DT('invoices');IFL('all');E('');N('')}}><div><h3 style={{margin:'0 0 4px'}}>{r.c.name}</h3><p style={{margin:0,color:'#64748b'}}>{r.c.phone||'بدون تليفون'}</p><p style={{margin:'3px 0 0',color:'#64748b',fontSize:12}}>{r.c.address||'بدون عنوان'}</p></div><div className="customer-compact-balance"><span>الباقي عليه</span><b>{fmt(r.remain)} ج</b></div></button>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
  </>}
  <small className="muted">جميع المبالغ بالجنيه المصري. بيانات العميل والفواتير والأقساط تُقرأ مباشرة من قاعدة البيانات.</small>
 </section>;
