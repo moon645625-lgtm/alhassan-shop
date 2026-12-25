@@ -17,6 +17,7 @@ function InvoiceWorkspace({ mode }) {
   const [partnerId, setPartnerId] = useState('');
   const [department, setDepartment] = useState('أجهزة كهربائية');
   const [paid, setPaid] = useState('0');
+  const [invoiceType, setInvoiceType] = useState('cash');
   const [selectedStock, setSelectedStock] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [unitPrice, setUnitPrice] = useState('');
@@ -81,7 +82,7 @@ function InvoiceWorkspace({ mode }) {
     setSelectedStock(''); setQuantity('1'); setUnitPrice('');
   }
   const total = lines.reduce((sum, x) => sum + x.quantity * x.unit_price, 0);
-  const paidNumber = Number(paid || 0);
+  const paidNumber = !purchase && invoiceType === 'cash' ? total : Number(paid || 0);
 
   async function saveInvoice() {
     setProblem(''); setMessage('');
@@ -97,8 +98,12 @@ function InvoiceWorkspace({ mode }) {
       const { data, error: rpcError } = await supabase.rpc(rpcName, args);
       if (rpcError) throw rpcError;
       const result = Array.isArray(data) ? data[0] : data;
-      setMessage(`تم حفظ الفاتورة بنجاح. رقم الفاتورة: ${result?.invoice_id ?? '—'} | الإجمالي: ${Number(result?.total ?? total).toFixed(2)} | المتبقي: ${Number(result?.remaining ?? total-paidNumber).toFixed(2)} جنيه`);
-      setLines([]); setPaid('0'); setPartnerId('');
+      if (!purchase && invoiceType === 'cash') {
+        const { error: cashError } = await supabase.from('cash').insert({ description: `فاتورة كاش رقم ${result?.invoice_id ?? ''} - ${partners.find(p=>String(p.id)===String(partnerId))?.name || 'عميل'}`, amt: Number(total.toFixed(2)), dir: 1 });
+        if (cashError) throw new Error('تم حفظ فاتورة البيع، لكن تعذر تسجيل إجماليها في الخزينة: ' + cashError.message);
+      }
+      setMessage(`تم حفظ الفاتورة بنجاح. رقم الفاتورة: ${result?.invoice_id ?? '—'} | الإجمالي: ${Number(result?.total ?? total).toFixed(2)} | المدفوع: ${paidNumber.toFixed(2)} | المتبقي: ${Number(result?.remaining ?? total-paidNumber).toFixed(2)} جنيه`);
+      setLines([]); setPaid('0'); setPartnerId(''); setInvoiceType('cash');
       await loadData();
     } catch (err) {
       setProblem(err?.message || 'تعذر حفظ الفاتورة. راجع البيانات وحاول مرة أخرى.');
@@ -112,6 +117,7 @@ function InvoiceWorkspace({ mode }) {
         <option value="">اختر {purchase ? 'المورد' : 'العميل'}</option>
         {partners.map(p=><option key={p.id} value={p.id}>{p.name}{p.phone ? ' - '+p.phone : ''}</option>)}
       </select></label>
+      {!purchase && <label>نوع الفاتورة<select value={invoiceType} onChange={e=>setInvoiceType(e.target.value)}><option value="cash">كاش</option><option value="installment">تقسيط / مقدم</option></select></label>}
       {!purchase && <label>القسم<select value={department} onChange={e=>setDepartment(e.target.value)}>
         <option>أجهزة كهربائية</option><option>أدوات منزلية</option><option>مفروشات</option>
       </select></label>}
@@ -135,7 +141,7 @@ function InvoiceWorkspace({ mode }) {
     <div className="invoice-lines">
       {lines.length ? lines.map((line,i)=><div className="data-row" key={i}><div><b>{line.product_name}</b><small>{line.quantity} × {line.unit_price.toFixed(2)} = {(line.quantity*line.unit_price).toFixed(2)} جنيه</small></div><button className="refresh-button" onClick={()=>setLines(old=>old.filter((_,n)=>n!==i))}>حذف</button></div>) : <p className="muted">لم تتم إضافة أصناف بعد.</p>}
     </div>
-    <div className="invoice-summary"><div><span>الإجمالي</span><strong>{total.toFixed(2)} جنيه</strong></div><label>المدفوع الآن<input type="number" min="0" max={total} step="0.01" value={paid} onChange={e=>setPaid(e.target.value)}/></label><div><span>المتبقي</span><strong>{Math.max(0,total-(Number.isFinite(paidNumber)?paidNumber:0)).toFixed(2)} جنيه</strong></div></div>
+    <div className="invoice-summary"><div><span>الإجمالي</span><strong>{total.toFixed(2)} جنيه</strong></div>{purchase || invoiceType === 'installment' ? <label>المدفوع الآن<input type="number" min="0" max={total} step="0.01" value={paid} onChange={e=>setPaid(e.target.value)}/></label> : <div><span>المدفوع الآن (كاش)</span><strong>{total.toFixed(2)} جنيه</strong></div>}<div><span>المتبقي</span><strong>{Math.max(0,total-(Number.isFinite(paidNumber)?paidNumber:0)).toFixed(2)} جنيه</strong></div></div>
     {problem && <div className="error">{problem}</div>}{message && <div className="success">{message}</div>}
     <button className="primary save-invoice-button" type="button" disabled={busy || !lines.length} onClick={saveInvoice}>{busy ? 'جارٍ حفظ الفاتورة...' : 'حفظ الفاتورة'}</button>
     <small>الكمية حاليًا أعداد صحيحة حسب نوع stock.qty.</small>
