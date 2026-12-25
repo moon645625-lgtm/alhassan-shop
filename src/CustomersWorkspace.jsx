@@ -19,7 +19,7 @@ const[history,H]=useState([{amount:'',date:today()}]);
 const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'4'});
 const[importPreview,IP]=useState(null),[importFile,IF]=useState(null),[importBusy,IB]=useState(false);
 const[reportDate,RD]=useState(initialReportDate||today()),[reportMode,RM]=useState(initialReportMode||'day');
-const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers'),[detailTab,DT]=useState('invoices'),[detailInvoiceId,DII]=useState(null),[installmentFilter,IFL]=useState('all');
+const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers'),[detailTab,DT]=useState('invoices'),[detailInvoiceId,DII]=useState(null),[installmentFilter,IFL]=useState('all');const[editingPaidId,EPI]=useState(null),[paidDateDraft,PDD]=useState('');
 const customerFormRef=useRef(null),planFormRef=useRef(null);
 useEffect(()=>{if(showCustomer)customerFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showCustomer]);
 useEffect(()=>{if(showPlan)planFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showPlan]);
@@ -162,6 +162,16 @@ async function deleteInvoiceProduct(iv,product){
  }catch(err){E(err.message||'تعذر حذف المنتج.')}finally{B(false)}
 }
 
+async function savePaidDate(p){
+ if(!paidDateDraft){E('اختر تاريخ الدفع الفعلي.');return}
+ E('');N('');B(true);
+ try{
+  const{error}=await supabase.from('installments').update({paid_at:paidDateDraft}).eq('id',p.id);
+  if(error)throw error;
+  EPI(null);PDD('');N('تم حفظ تاريخ الدفع الفعلي.');await load();
+ }catch(err){E(err.message||'تعذر تعديل تاريخ الدفع.')}finally{B(false)}
+}
+
 async function collect(iv,p){
  const raw=window.prompt('قيمة التحصيل الآن (المستحق '+fmt(p.amt)+' جنيه)',String(p.amt));
  if(raw===null)return;
@@ -253,7 +263,16 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   {detailTab==='installments'&&<div style={{...cardStyle,marginTop:8}}>
    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><h3 style={{margin:0}}>أقساط الفاتورة</h3><span style={mutedStyle}>{detailRows.find(iv=>String(iv.id)===String(detailInvoiceId))?'فاتورة رقم '+detailInvoiceId:'لم يتم اختيار فاتورة'}</span></div>
    <div className="inventory-tabs" style={{marginTop:12}}>{[['all','الكل'],['paid','مسدد'],['unpaid','غير مسدد']].map(([v,l])=><button type="button" key={v} className={installmentFilter===v?'active':''} onClick={()=>IFL(v)}>{l}</button>)}</div>
-   {(()=>{const iv=detailRows.find(x=>String(x.id)===String(detailInvoiceId));if(!iv)return <p className="muted">ارجع إلى تبويب الفواتير واضغط على الفاتورة المطلوبة لعرض أقساطها.</p>;const payments=iv.payments.filter(p=>installmentFilter==='all'||(installmentFilter==='paid'?p.done:!p.done));return payments.length?payments.map(p=>{const late=!p.done&&p.due_date<today(),color=p.done?'#15803d':late?'#b91c1c':'#64748b',bg=p.done?'#f0fdf4':late?'#fef2f2':'#f8fafc';return <div key={p.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',padding:'11px 12px',marginTop:8,borderRadius:12,background:bg,border:'1px solid '+(p.done?'#bbf7d0':late?'#fecaca':'#e2e8f0')}}><div style={{display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:18,color}}>{p.done?'✓':late?'!':'○'}</span><div><b style={{color}}>{p.n<0?'دفعة مسجلة':'القسط '+p.n} · {fmt(p.amt)} جنيه</b><div style={{fontSize:12,color:'#64748b',marginTop:3}}>{dateLabel(p.due_date)}{p.done?' · مدفوع':late?' · متأخر '+daysLate(p.due_date)+' يوم':' · غير مسدد'}</div></div></div>{p.done?<span style={{fontWeight:700,color:'#15803d'}}>مسدد</span>:<div style={{display:'flex',alignItems:'center',gap:8}}>{late&&<b style={{color:'#b91c1c',fontSize:12}}>متأخر {daysLate(p.due_date)} يوم</b>}<button type="button" disabled={busy} onClick={()=>collect(iv,p)} style={{...primaryStyle,background:late?'#b91c1c':'#1d4ed8',padding:'9px 14px'}}>تسجيل الدفع</button></div>}</div>}):<p className="muted">لا توجد أقساط في هذه الفلترة.</p>})()}
+   {(()=>{const iv=detailRows.find(x=>String(x.id)===String(detailInvoiceId));if(!iv)return <p className="muted">ارجع إلى تبويب الفواتير واضغط على الفاتورة المطلوبة لعرض أقساطها.</p>;const payments=iv.payments.filter(p=>installmentFilter==='all'||(installmentFilter==='paid'?p.done:!p.done));return payments.length?payments.map(p=>{const late=!p.done&&p.due_date<today(),color=p.done?'#15803d':late?'#b91c1c':'#64748b',bg=p.done?'#f0fdf4':late?'#fef2f2':'#f8fafc';return <div key={p.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',padding:'11px 12px',marginTop:8,borderRadius:12,background:bg,border:'1px solid '+(p.done?'#bbf7d0':late?'#fecaca':'#e2e8f0')}}><div style={{display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:18,color}}>{p.done?'✓':late?'!':'○'}</span><div><b style={{color}}>{p.n<0?'دفعة مسجلة':'القسط '+p.n} · {fmt(p.amt)} جنيه</b><div style={{fontSize:12,color:'#64748b',marginTop:3}}>{dateLabel(p.due_date)}{p.done?' · مدفوع':late?' · متأخر '+daysLate(p.due_date)+' يوم':' · غير مسدد'}</div></div></div>{p.done?<div style={{display:'grid',gap:7,justifyItems:'end'}}>
+ <button type="button" onClick={()=>{EPI(String(p.id));PDD(p.paid_at||p.due_date||today())}} style={{border:0,background:'transparent',color:'#15803d',fontWeight:700,cursor:'pointer',padding:4}}>مسدد · تعديل تاريخ الدفع</button>
+ <span style={{fontSize:12,color:'#64748b'}}>تاريخ الاستحقاق: {dateLabel(p.due_date)}</span>
+ <span style={{fontSize:12,color:'#15803d'}}>تاريخ الدفع الفعلي: {dateLabel(p.paid_at)}</span>
+ {editingPaidId===String(p.id)&&<div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'end'}}>
+  <input type="date" value={paidDateDraft} onChange={e=>PDD(e.target.value)} aria-label="تاريخ الدفع الفعلي" />
+  <button type="button" disabled={busy} onClick={()=>savePaidDate(p)} style={{...primaryStyle,padding:'7px 12px'}}>حفظ</button>
+  <button type="button" disabled={busy} onClick={()=>{EPI(null);PDD('')}} className="refresh-button">إلغاء</button>
+ </div>}
+ </div>:<div style={{display:'flex',alignItems:'center',gap:8}}>{late&&<b style={{color:'#b91c1c',fontSize:12}}>متأخر {daysLate(p.due_date)} يوم</b>}<button type="button" disabled={busy} onClick={()=>collect(iv,p)} style={{...primaryStyle,background:late?'#b91c1c':'#1d4ed8',padding:'9px 14px'}}>تسجيل الدفع</button></div>}</div>}):<p className="muted">لا توجد أقساط في هذه الفلترة.</p>})()}
   </div>}
  </>:<>
   <label className="inventory-filters">بحث بالاسم أو التليفون<input value={search} onChange={e=>Q(e.target.value)} placeholder="ابحث عن العميل..."/></label>
