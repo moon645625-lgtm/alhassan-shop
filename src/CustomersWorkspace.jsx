@@ -120,6 +120,7 @@ async function savePlan(e){
    for(let n=1;n<=months&&left>0;n++){const amt=Number(Math.min(monthly,left).toFixed(2));schedule.push({invoice_id:iv.id,n,amt,due_date:addMonth(today(),n),done:false});left=Number((left-amt).toFixed(2))}
   }
   if(schedule.length){const{error}=await supabase.from('installments').insert(schedule);if(error)throw error}
+  if(!oldOperation&&down>0){const{error:cashError}=await supabase.from('cash').insert({description:'مقدم فاتورة تقسيط رقم '+iv.id,amt:Number(down.toFixed(2)),dir:1});if(cashError)throw new Error('تم حفظ التقسيط لكن تعذر تسجيل المقدم في الخزينة: '+cashError.message)}
   P({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});PR([{name:'',price:''}]);H([{amount:'',date:today()}]);LG({purchase_date:today(),paid_count:'4'});OO(false);SP(false);N(oldOperation?'تم حفظ العملية القديمة وجدول جميع الأقساط وتحديد الأقساط المدفوعة سابقًا.':'تم حفظ التقسيط وبنود الفاتورة والأقساط.');await load();
  }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
 }
@@ -175,6 +176,7 @@ async function collect(iv,p){
    const{error:paidError}=await supabase.from('installments').insert({invoice_id:iv.id,n:-(inst.length+1),amt:amount,due_date:today(),done:true,paid_at:today()});if(paidError)throw paidError;
   }
   const{error}=await supabase.from('invoices').update({remain:Math.max(0,Number(iv.remain||0)-amount)}).eq('id',iv.id);if(error)throw error;
+  const{error:cashError}=await supabase.from('cash').insert({description:'تحصيل قسط رقم '+p.n+' - فاتورة '+iv.id,amt:Number(amount.toFixed(2)),dir:1});if(cashError)throw new Error('تم تحديث القسط لكن تعذر تسجيل التحصيل في الخزينة: '+cashError.message);
   N('تم تسجيل التحصيل: '+fmt(amount)+' جنيه.');await load();
  }catch(e){E(e.message||'تعذر تسجيل التحصيل.')}finally{B(false)}
 }
@@ -241,7 +243,6 @@ return <section className="empty-panel customers-workspace" dir="rtl">
    <div style={{color:'#475569',marginBottom:13}}>{dateLabel(nextPayment.due_date)} · {nextInvoice.item}</div>
    <button type="button" disabled={busy} onClick={()=>collect(nextInvoice,nextPayment)} style={{...primaryStyle,width:'100%',fontSize:17,padding:16,opacity:busy ? 0.65 : 1}}>تسجيل دفع القسط</button>
   </div>:<div style={{...cardStyle,marginBottom:16,color:'#15803d'}}>لا توجد أقساط غير مدفوعة على هذا العميل.</div>}
-  <div className="inventory-tabs customer-detail-tabs"><button type="button" className="active">الفواتير</button><button type="button" onClick={()=>OI('all')}>الأقساط (افتح فاتورة لعرضها)</button></div>
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0 12px'}}><h3 style={{margin:0}}>فواتير العميل</h3><span style={mutedStyle}>{detailRows.length} فاتورة</span></div>
   {detailRows.length?detailRows.map(iv=><article key={iv.id} style={{...cardStyle,marginBottom:10,padding:0,overflow:'hidden'}}>
    <button type="button" onClick={()=>OI(v=>String(v)===String(iv.id)?null:String(iv.id))} style={{width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:16,border:0,background:'#fff',textAlign:'right',cursor:'pointer',color:'#0f172a'}}>
