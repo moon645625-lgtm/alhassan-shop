@@ -19,7 +19,7 @@ const[history,H]=useState([{amount:'',date:today()}]);
 const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'4'});
 const[importPreview,IP]=useState(null),[importFile,IF]=useState(null),[importBusy,IB]=useState(false);
 const[reportDate,RD]=useState(initialReportDate||today()),[reportMode,RM]=useState(initialReportMode||'day');
-const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers');
+const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers'),[detailTab,DT]=useState('invoices'),[detailInvoiceId,DII]=useState(null),[installmentFilter,IFL]=useState('all');
 const customerFormRef=useRef(null),planFormRef=useRef(null);
 useEffect(()=>{if(showCustomer)customerFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showCustomer]);
 useEffect(()=>{if(showPlan)planFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showPlan]);
@@ -237,31 +237,24 @@ return <section className="empty-panel customers-workspace" dir="rtl">
    <div style={statBox}><div style={mutedStyle}>المستحق المتأخر</div><strong style={{display:'block',fontSize:20,marginTop:8,color:'#b91c1c'}}>{fmt(selected.ps.filter(p=>!p.done&&p.due_date<today()).reduce((s,p)=>s+Number(p.amt||0),0))} ج</strong></div>
    <div style={statBox}><div style={mutedStyle}>آخر سداد</div><strong style={{display:'block',fontSize:15,marginTop:8}}>{dateLabel(selected.ps.filter(p=>p.done&&p.paid_at).sort((a,b)=>String(b.paid_at).localeCompare(String(a.paid_at)))[0]?.paid_at)}</strong></div>
   </div>
-  {nextPayment&&nextInvoice?<div style={{...cardStyle,border:'2px solid #bfdbfe',background:'linear-gradient(135deg,#eff6ff,#fff)',marginBottom:16}}>
-   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}><b style={{color:'#1d4ed8'}}>القسط القادم</b><span style={{...mutedStyle,color:nextPayment.due_date<today()?'#b91c1c':'#475569'}}>{nextPayment.due_date<today()?'متأخر':'موعد الاستحقاق'}</span></div>
-   <div style={{fontSize:30,fontWeight:800,margin:'10px 0 4px'}}>{fmt(nextPayment.amt)} جنيه</div>
-   <div style={{color:'#475569',marginBottom:13}}>{dateLabel(nextPayment.due_date)} · {nextInvoice.item}</div>
-   <button type="button" disabled={busy} onClick={()=>collect(nextInvoice,nextPayment)} style={{...primaryStyle,width:'100%',fontSize:17,padding:16,opacity:busy ? 0.65 : 1}}>تسجيل دفع القسط</button>
-  </div>:<div style={{...cardStyle,marginBottom:16,color:'#15803d'}}>لا توجد أقساط غير مدفوعة على هذا العميل.</div>}
-  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0 12px'}}><h3 style={{margin:0}}>فواتير العميل</h3><span style={mutedStyle}>{detailRows.length} فاتورة</span></div>
-  {detailRows.length?detailRows.map(iv=><article key={iv.id} style={{...cardStyle,marginBottom:10,padding:0,overflow:'hidden'}}>
-   <button type="button" onClick={()=>OI(v=>String(v)===String(iv.id)?null:String(iv.id))} style={{width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:16,border:0,background:'#fff',textAlign:'right',cursor:'pointer',color:'#0f172a'}}>
-    <span><b style={{display:'block',fontSize:16}}>فاتورة رقم {iv.id}</b><small style={{color:'#64748b'}}>{iv.item||'—'} · الإجمالي {fmt(iv.price)} ج · المقدم {fmt(iv.down)} ج · {iv.months} شهر · القسط الشهري {fmt(iv.monthly)} ج</small></span><span style={{fontSize:20,color:'#64748b'}}>{String(openInvoice)===String(iv.id)?'−':'+'}</span>
-   </button>
-   {String(openInvoice)===String(iv.id)&&<div style={{padding:'0 14px 14px',borderTop:'1px solid #e5e7eb'}}>
-    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',padding:'12px 2px'}}><b>منتجات الفاتورة</b><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoice(iv)}>حذف الفاتورة</button></div>
-    {iv.products.length?iv.products.map(product=><div key={product.id} style={{display:'flex',justifyContent:'space-between',gap:10,alignItems:'center',padding:'8px 10px',marginBottom:6,background:'#f8fafc',borderRadius:9}}><span>{product.product_name}</span><b>{fmt(product.price)} ج</b><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoiceProduct(iv,product)}>حذف المنتج</button></div>):<p style={mutedStyle}>لا توجد بنود مفصلة لهذه الفاتورة القديمة.</p>}
-    <div style={{display:'flex',gap:14,flexWrap:'wrap',padding:'12px 2px',fontSize:13,color:'#475569'}}><span>إجمالي الفاتورة: <b>{fmt(iv.price)} ج</b></span><span>المقدم: <b>{fmt(iv.down)} ج</b></span><span>قيمة القسط: <b>{fmt(iv.monthly)} ج</b></span><span>المتبقي: <b>{fmt(iv.remain)} ج</b></span></div>
-    {iv.payments.length?iv.payments.map(p=>{
-     const late=!p.done&&p.due_date<today(),upcoming=!p.done&&!late;
-     const color=p.done?'#15803d':late?'#b91c1c':'#64748b',bg=p.done?'#f0fdf4':late?'#fef2f2':'#f8fafc';
-     return <div key={p.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',padding:'11px 12px',marginTop:8,borderRadius:12,background:bg,border:'1px solid '+(p.done?'#bbf7d0':late?'#fecaca':'#e2e8f0')}}>
-      <div style={{display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:18,color}}>{p.done?'✓':late?'!':'○'}</span><div><b style={{color}}>{p.n<0?'دفعة مسجلة':'القسط '+p.n} · {fmt(p.amt)} جنيه</b><div style={{fontSize:12,color:'#64748b',marginTop:3}}>{dateLabel(p.due_date)}{p.done?' · مدفوع':late?' · متأخر '+daysLate(p.due_date)+' يوم':' · قادم'}</div></div></div>
-      {p.done?<span style={{fontWeight:700,color:'#15803d'}}>مدفوع</span>:late?<button type="button" disabled={busy} onClick={()=>collect(iv,p)} style={{...primaryStyle,background:'#b91c1c',padding:'9px 14px'}}>دفع القسط</button>:<span style={{fontSize:12,color:'#64748b',background:'#e2e8f0',borderRadius:20,padding:'6px 10px'}}>قادم</span>}
-     </div>
-    }):<p style={mutedStyle}>لا توجد أقساط مسجلة لهذه الفاتورة.</p>}
-   </div>}
-  </article>):<div style={cardStyle}>لا توجد فواتير مسجلة لهذا العميل حتى الآن.</div>}
+  <div className="inventory-tabs customer-detail-tabs">
+   <button type="button" className={detailTab==='invoices'?'active':''} onClick={()=>DT('invoices')}>الفواتير</button>
+   <button type="button" className={detailTab==='installments'?'active':''} onClick={()=>DT('installments')}>الأقساط</button>
+  </div>
+  {detailTab==='invoices'&&<div>
+   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'8px 0 12px'}}><h3 style={{margin:0}}>فواتير العميل</h3><span style={mutedStyle}>{detailRows.length} فاتورة</span></div>
+   {detailRows.length?detailRows.map(iv=><article key={iv.id} style={{...cardStyle,marginBottom:10,padding:0,overflow:'hidden'}}>
+    <button type="button" onClick={()=>{DII(String(iv.id));IFL('all');DT('installments')}} style={{width:'100%',display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:16,border:0,background:'#fff',textAlign:'right',cursor:'pointer',color:'#0f172a'}}>
+     <span><b style={{display:'block',fontSize:16}}>فاتورة رقم {iv.id}</b><small style={{color:'#64748b'}}>{iv.item||'—'} · الإجمالي {fmt(iv.price)} ج · المقدم {fmt(iv.down)} ج · المتبقي {fmt(iv.remain)} ج · {iv.months} شهر · القسط الشهري {fmt(iv.monthly)} ج</small></span><span style={{fontSize:13,color:'#1d4ed8',fontWeight:700}}>عرض الأقساط ←</span>
+    </button>
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'0 14px 12px'}}><span style={mutedStyle}>{iv.products.length?iv.products.length+' منتج':'لا توجد بنود منتجات مفصلة'}</span><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoice(iv)}>حذف الفاتورة</button></div>
+   </article>):<div style={cardStyle}>لا توجد فواتير مسجلة لهذا العميل حتى الآن.</div>}
+  </div>}
+  {detailTab==='installments'&&<div style={{...cardStyle,marginTop:8}}>
+   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,flexWrap:'wrap'}}><h3 style={{margin:0}}>أقساط الفاتورة</h3><span style={mutedStyle}>{detailRows.find(iv=>String(iv.id)===String(detailInvoiceId))?'فاتورة رقم '+detailInvoiceId:'لم يتم اختيار فاتورة'}</span></div>
+   <div className="inventory-tabs" style={{marginTop:12}}>{[['all','الكل'],['paid','مسدد'],['unpaid','غير مسدد']].map(([v,l])=><button type="button" key={v} className={installmentFilter===v?'active':''} onClick={()=>IFL(v)}>{l}</button>)}</div>
+   {(()=>{const iv=detailRows.find(x=>String(x.id)===String(detailInvoiceId));if(!iv)return <p className="muted">ارجع إلى تبويب الفواتير واضغط على الفاتورة المطلوبة لعرض أقساطها.</p>;const payments=iv.payments.filter(p=>installmentFilter==='all'||(installmentFilter==='paid'?p.done:!p.done));return payments.length?payments.map(p=>{const late=!p.done&&p.due_date<today(),color=p.done?'#15803d':late?'#b91c1c':'#64748b',bg=p.done?'#f0fdf4':late?'#fef2f2':'#f8fafc';return <div key={p.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',padding:'11px 12px',marginTop:8,borderRadius:12,background:bg,border:'1px solid '+(p.done?'#bbf7d0':late?'#fecaca':'#e2e8f0')}}><div style={{display:'flex',alignItems:'center',gap:9}}><span style={{fontSize:18,color}}>{p.done?'✓':late?'!':'○'}</span><div><b style={{color}}>{p.n<0?'دفعة مسجلة':'القسط '+p.n} · {fmt(p.amt)} جنيه</b><div style={{fontSize:12,color:'#64748b',marginTop:3}}>{dateLabel(p.due_date)}{p.done?' · مدفوع':late?' · متأخر '+daysLate(p.due_date)+' يوم':' · غير مسدد'}</div></div></div>{p.done?<span style={{fontWeight:700,color:'#15803d'}}>مسدد</span>:<div style={{display:'flex',alignItems:'center',gap:8}}>{late&&<b style={{color:'#b91c1c',fontSize:12}}>متأخر {daysLate(p.due_date)} يوم</b>}<button type="button" disabled={busy} onClick={()=>collect(iv,p)} style={{...primaryStyle,background:late?'#b91c1c':'#1d4ed8',padding:'9px 14px'}}>تسجيل الدفع</button></div>}</div>}):<p className="muted">لا توجد أقساط في هذه الفلترة.</p>})()}
+  </div>}
  </>:<>
   <label className="inventory-filters">بحث بالاسم أو التليفون<input value={search} onChange={e=>Q(e.target.value)} placeholder="ابحث عن العميل..."/></label>
   <div className="data-list">{rows.length?rows.map(r=><article className="customer-compact-row" key={r.c.id}><div><h3 style={{margin:'0 0 4px'}}>{r.c.name}</h3><p style={{margin:0,color:'#64748b'}}>{r.c.phone||'بدون تليفون'}</p></div><div className="customer-compact-balance"><span>الباقي عليه</span><b>{fmt(r.remain)} ج</b></div><button className="primary" onClick={()=>{SC(r.c.id);OI(null);E('');N('')}}>تفاصيل</button></article>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
