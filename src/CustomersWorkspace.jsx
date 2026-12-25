@@ -225,7 +225,7 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   </div>}):<p className="muted">لا توجد أقساط في هذه الفلترة.</p>}
  </section>}
  {selected?<>
-  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 16px'}}><button className="refresh-button" onClick={()=>{SC(null);OI(null);WT('customers');E('');N('')}}>← العودة لقائمة العملاء</button><span style={mutedStyle}>ملف العميل</span></div>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 16px'}}><button className="refresh-button" onClick={()=>{SC(null);OI(null);DII(null);DT('invoices');IFL('all');WT('customers');E('');N('')}}>← العودة لقائمة العملاء</button><span style={mutedStyle}>ملف العميل</span></div>
   <div style={{...cardStyle,display:'flex',justifyContent:'space-between',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:14}}>
    <div><h2 style={{margin:'0 0 7px',fontSize:22}}>{selected.c.name}</h2><div style={{color:'#475569',direction:'ltr',textAlign:'right'}}>{selected.c.phone||'لا يوجد رقم هاتف'}</div>{selected.c.address&&<div style={{...mutedStyle,marginTop:6}}>{selected.c.address}</div>}</div>
    <div style={{display:'flex',gap:9,flexWrap:'wrap'}}>{selected.c.phone&&<><a href={'tel:'+selected.c.phone} style={{...primaryStyle,textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>☎ اتصال</a><a href={'https://wa.me/'+selected.c.phone.replace(/\D/g,'')} target="_blank" rel="noreferrer" style={{...primaryStyle,background:'#15803d',textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>واتساب</a></>}</div>
@@ -257,7 +257,7 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   </div>}
  </>:<>
   <label className="inventory-filters">بحث بالاسم أو التليفون<input value={search} onChange={e=>Q(e.target.value)} placeholder="ابحث عن العميل..."/></label>
-  <div className="data-list">{rows.length?rows.map(r=><article className="customer-compact-row" key={r.c.id}><div><h3 style={{margin:'0 0 4px'}}>{r.c.name}</h3><p style={{margin:0,color:'#64748b'}}>{r.c.phone||'بدون تليفون'}</p></div><div className="customer-compact-balance"><span>الباقي عليه</span><b>{fmt(r.remain)} ج</b></div><button className="primary" onClick={()=>{SC(r.c.id);OI(null);E('');N('')}}>تفاصيل</button></article>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
+  <div className="data-list">{rows.length?rows.map(r=><article className="customer-compact-row" key={r.c.id}><div><h3 style={{margin:'0 0 4px'}}>{r.c.name}</h3><p style={{margin:0,color:'#64748b'}}>{r.c.phone||'بدون تليفون'}</p></div><div className="customer-compact-balance"><span>الباقي عليه</span><b>{fmt(r.remain)} ج</b></div><button className="primary" onClick={()=>{SC(r.c.id);OI(null);DII(null);DT('invoices');IFL('all');E('');N('')}}>تفاصيل</button></article>):<p className="muted">لا يوجد عملاء مطابقون للبحث.</p>}</div>
  </>}
  <small className="muted">جميع المبالغ بالجنيه المصري. بيانات العميل والفواتير والأقساط تُقرأ مباشرة من قاعدة البيانات.</small>
 </section>;
