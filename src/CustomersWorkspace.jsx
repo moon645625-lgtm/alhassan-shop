@@ -63,7 +63,7 @@ const rows=useMemo(()=>customers.map(c=>{
  const paid=Math.max(0,total-remain);
  const next=ps.filter(x=>!x.done).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;
  return {c,inv,ps,total,paid,remain,next};
-}).filter(x=>(!searchName.trim()||String(x.c.name||'').toLowerCase().includes(searchName.trim().toLowerCase()))&&(!searchPhone.trim()||String(x.c.phone||'').includes(searchPhone.trim()))&&(!searchAddress.trim()||String(x.c.address||'').toLowerCase().includes(searchAddress.trim().toLowerCase()))&&(!searchNationalId.trim()||String(x.c.national_id||'').includes(searchNationalId.trim())),[customers,invoices,inst,searchName,searchPhone,searchAddress,searchNationalId]);
+}).filter(x=>(!searchName.trim()||String(x.c.name||'').toLowerCase().includes(searchName.trim().toLowerCase()))&&(!searchPhone.trim()||String(x.c.phone||'').includes(searchPhone.trim()))&&(!searchAddress.trim()||String(x.c.address||'').toLowerCase().includes(searchAddress.trim().toLowerCase()))&&(!searchNationalId.trim()||String(x.c.national_id||'').includes(searchNationalId.trim()))),[customers,invoices,inst,searchName,searchPhone,searchAddress,searchNationalId]);
 
 const dueRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date===today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
 const overdueRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date<today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
