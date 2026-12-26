@@ -42,7 +42,7 @@ const reportRange=useMemo(()=>{const d=new Date(reportDate+'T12:00:00');let star
 const reportSales=useMemo(()=>invoices.filter(iv=>iv.sale_date&&iv.sale_date>=reportRange.start&&iv.sale_date<=reportRange.end),[invoices,reportRange]);
 const reportSaleRows=useMemo(()=>reportSales.map(iv=>({iv,c:customers.find(c=>String(c.id)===String(iv.customer_id))})),[reportSales,customers]);
 const reportCash=reportSales.filter(iv=>Number(iv.down||0)>=Number(iv.price||0)-0.005);
-const reportInstallment=reportSales.filter(iv=>Number(iv.remain||0)>0.005);
+const reportInstallment=reportSales.filter(iv=>invoiceRemaining(iv,payments)>0.005);
 const reportPayments=payments.filter(p=>p.paid_at&&p.paid_at>=reportRange.start&&p.paid_at<=reportRange.end);
 const reportTotal=reportSales.reduce((sum,iv)=>sum+Number(iv.price||0),0);
 const reportDown=reportSales.reduce((sum,iv)=>sum+Number(iv.down||0),0);
