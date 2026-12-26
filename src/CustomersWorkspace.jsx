@@ -273,7 +273,7 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   <div style={{display:'flex',gap:8,flexWrap:'wrap',margin:'12px 0'}}>
    {[['all','الكل'],['overdue','المتأخر'],['today','مستحق النهارده'],['upcoming','القادم']].map(([key,label])=><button key={key} type="button" className={collectionFilter===key?'primary':'refresh-button'} onClick={()=>CF(key)}>{label}</button>)}
   </div>
-  {collectionRows.length?collectionRows.map(({p,iv})=>{const c=customers.find(x=>String(x.id)===String(iv.customer_id));const late=p.due_date<today();const remain=invoices.filter(x=>String(x.customer_id)===String(iv.customer_id)).reduce((a,x)=>a+Number(x.remain||0),0);return <div className="data-row" key={p.id} style={late?{borderLeft:'4px solid #b91c1c',background:'#fff7f7'}:{}}>
+  {collectionRows.length?collectionRows.map(({p,iv})=>{const c=customers.find(x=>String(x.id)===String(iv.customer_id));const late=p.due_date<today();const remain=invoices.filter(x=>String(x.customer_id)===String(iv.customer_id)).reduce((a,x)=>a+invoiceRemaining(x,inst),0);return <div className="data-row" key={p.id} style={late?{borderLeft:'4px solid #b91c1c',background:'#fff7f7'}:{}}>
    <span><b>{c?.name||'عميل'}</b> · {fmt(p.amt)} جنيه · {dateLabel(p.due_date)}{late&&<b style={{display:'block',color:'#b91c1c'}}>متأخر {daysLate(p.due_date)} يوم</b>}</span>
    <span style={{display:'flex',gap:8,flexWrap:'wrap'}}><button className="primary" type="button" onClick={()=>{SC(iv.customer_id);OI(null)}}>فتح العميل</button>{c?.phone&&<a className="refresh-button" href={whatsappLink(c,p,remain)} target="_blank" rel="noreferrer">واتساب</a>}</span>
   </div>}):<p className="muted">لا توجد أقساط في هذه الفلترة.</p>}
