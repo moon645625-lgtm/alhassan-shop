@@ -53,7 +53,28 @@ async function load(){
   supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id')
  ]);
  if(a.error||b.error||c.error||d.error){E(a.error?.message||b.error?.message||c.error?.message||d.error.message);return}
- C(a.data||[]);I((b.data||[]).map(iv=>({...iv,adjustment:Number(iv.adjustment||0)})));S(c.data||[]);II(d.data||[]);
+ const invoiceRows=b.data||[],installmentRows=c.data||[];let repairWarning='';
+ for(const iv of invoiceRows){
+  const related=installmentRows.filter(p=>String(p.invoice_id)===String(iv.id));
+  const paid=related.filter(p=>p.done).reduce((sum,p)=>sum+Number(p.amt||0),0);
+  const expected=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-paid-Number(iv.adjustment||0)).toFixed(2));
+  const unpaid=related.filter(p=>!p.done).sort((x,y)=>Number(x.n)-Number(y.n));
+  const unpaidTotal=unpaid.reduce((sum,p)=>sum+Number(p.amt||0),0);
+  const delta=Number((expected-unpaidTotal).toFixed(2));
+  if(unpaid.length&&Math.abs(delta)>0.005){
+   const last=unpaid[unpaid.length-1],nextAmt=Number((Number(last.amt||0)+delta).toFixed(2));
+   if(nextAmt>0){
+    const{error}=await supabase.from('installments').update({amt:nextAmt}).eq('id',last.id).eq('done',false);
+    if(error)repairWarning=repairWarning||('تعذر ضبط آخر قسط للفاتورة '+iv.id+': '+error.message);else last.amt=nextAmt;
+   }else repairWarning=repairWarning||('تعذر ضبط آخر قسط للفاتورة '+iv.id+' لأن التعديل سيجعله صفرًا أو أقل.');
+  }
+  if(Math.abs(Number(iv.remain||0)-expected)>0.005){
+   const{error}=await supabase.from('invoices').update({remain:expected}).eq('id',iv.id);
+   if(error)repairWarning=repairWarning||('تعذر تحديث المتبقي للفاتورة '+iv.id+': '+error.message);else iv.remain=expected;
+  }
+ }
+ C(a.data||[]);I(invoiceRows.map(iv=>({...iv,adjustment:Number(iv.adjustment||0)})));S(installmentRows);II(d.data||[]);
+ if(repairWarning)E(repairWarning);
 }
 useEffect(()=>{load()},[]);
 
