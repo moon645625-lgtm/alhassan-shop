@@ -56,3 +56,47 @@
 .overdue-whatsapp{white-space:nowrap;text-decoration:none}
 .overdue-whatsapp.disabled{opacity:.45;cursor:not-allowed;pointer-events:auto}
 @media(max-width:520px){.overdue-invoice-card{align-items:flex-start;flex-direction:column}.overdue-whatsapp{align-self:flex-start}}
+
+
+.customer-notice-control{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notice-sent-status{color:#475569;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px}
+.overdue-card-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.notice-modal-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(15,23,42,.62);overflow:auto;padding:24px;display:flex;justify-content:center;align-items:flex-start}
+.notice-modal{width:min(100%,900px);background:#f8fafc;border-radius:14px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.notice-modal-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.notice-modal-toolbar>div{display:flex;gap:8px;flex-wrap:wrap}
+.notice-paper{width:210mm;min-height:297mm;max-width:100%;margin:0 auto;background:#fff;color:#111;padding:19mm 18mm;font-family:'Cairo',sans-serif;box-shadow:0 2px 14px rgba(0,0,0,.12);direction:rtl}
+.notice-letterhead{text-align:center;border-bottom:2px solid #333;padding-bottom:12px;margin-bottom:22px}
+.notice-letterhead h2{font-size:25px;margin:0 0 2px;font-weight:800}
+.notice-letterhead h3{font-size:19px;margin:0 0 3px;font-weight:700}
+.notice-letterhead p{font-size:13px;margin:0;color:#444}
+.notice-title{font-size:21px;text-align:center;border:1.5px solid #555;padding:10px 12px;margin:0 0 24px}
+.notice-recipient{font-size:16px;line-height:2;margin-bottom:18px}
+.notice-recipient p{margin:0}
+.notice-body{font-size:16px;line-height:2.1;text-align:justify;margin:0 0 22px}
+.notice-table{width:100%;border-collapse:collapse;margin:0 0 24px;text-align:center;font-size:15px}
+.notice-table th,.notice-table td{border:1px solid #777;padding:11px 8px}
+.notice-table th{background:#eee;font-weight:800}
+.notice-warning{border:1px solid #bbb;background:#f2f2f2;padding:14px 16px;font-size:15px;line-height:2;text-align:justify}
+.notice-signatures{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-top:44px;font-size:15px}
+.notice-signature{text-align:center;min-width:180px;line-height:2}
+.notice-signature span{color:#777}
+.notice-tracking-panel{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-top:14px}
+.notice-tracking-panel .section-heading p{margin:4px 0 0}
+.notice-tracking-form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-top:14px}
+.notice-tracking-form label{display:grid;gap:6px;font-size:13px;font-weight:700}
+.notice-tracking-form input{width:100%;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font:inherit}
+.notice-history{display:grid;gap:8px;margin-top:12px;font-size:13px}
+.notice-history>div{padding:9px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px}
+@media(max-width:700px){.notice-modal-backdrop{padding:8px}.notice-modal{padding:8px}.notice-paper{padding:12mm 9mm;min-height:auto}.notice-tracking-form{grid-template-columns:1fr}.notice-signatures{gap:8px}.notice-signature{min-width:130px}}
+@page{size:A4;margin:0}
+@media print{
+  body *{visibility:hidden!important}
+  .notice-modal-backdrop,.notice-modal-backdrop *{visibility:visible!important}
+  .notice-modal-backdrop{position:absolute!important;inset:0!important;padding:0!important;background:#fff!important;overflow:visible!important;display:block!important}
+  .notice-modal{width:100%!important;padding:0!important;margin:0!important;background:#fff!important;box-shadow:none!important}
+  .notice-modal-toolbar,.notice-tracking-panel{display:none!important}
+  .notice-paper{width:210mm!important;height:297mm!important;min-height:297mm!important;max-width:none!important;margin:0!important;padding:19mm 18mm!important;box-shadow:none!important;page-break-after:avoid}
+  .notice-table th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .notice-warning{background:#f2f2f2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
