@@ -7,11 +7,17 @@ const dateLabel=s=>s?new Date(s+'T12:00:00').toLocaleDateString('ar-EG',{year:'n
 const daysLate=s=>Math.max(0,Math.floor((new Date(today()+'T00:00:00')-new Date(s+'T00:00:00'))/86400000));
 const phoneKey=v=>String(v??'').replace(/\D/g,'');
 const addMonth=(s,n)=>{const d=new Date(s+'T12:00:00'),day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));return d.toISOString().slice(0,10)};
-const paidInstallmentTotal=(list,invoiceId)=>list.filter(p=>String(p.invoice_id)===String(invoiceId)&&p.done).reduce((sum,p)=>sum+Number(p.amt||0),0);
-const invoiceRemaining=(iv,list)=>Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-paidInstallmentTotal(list,iv.id)-Number(iv.adjustment||0)).toFixed(2));
+const invoicePaymentTotal=(list,invoiceId)=>list.filter(p=>String(p.invoice_id)===String(invoiceId)).reduce((sum,p)=>sum+Number(p.amount||0),0);
+const invoiceRemaining=(iv,list)=>Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-Number(iv.adjustment||0)-invoicePaymentTotal(list,iv.id)).toFixed(2));
+const deriveInstallmentRows=(schedule,paymentRows)=>{
+ const grouped=new Map();for(const p of paymentRows){const key=String(p.invoice_id);grouped.set(key,(grouped.get(key)||0)+Number(p.amount||0));}
+ const byInvoice=new Map();for(const p of schedule){if(Number(p.n)<0)continue;const key=String(p.invoice_id);if(!byInvoice.has(key))byInvoice.set(key,[]);byInvoice.get(key).push(p);}
+ const result=[];for(const [key,rows] of byInvoice){let credit=grouped.get(key)||0;rows.sort((a,b)=>Number(a.n)-Number(b.n)||String(a.due_date).localeCompare(String(b.due_date)));for(const p of rows){const amount=Number(p.amt||0);const paidAmount=Number(Math.min(amount,Math.max(0,credit)).toFixed(2));credit=Number(Math.max(0,credit-paidAmount).toFixed(2));const outstanding=Number(Math.max(0,amount-paidAmount).toFixed(2));result.push({...p,paidAmount,outstanding,isPaid:outstanding<=0.005,isPartial:paidAmount>0.005&&outstanding>0.005});}}
+ return result;
+};
 
 export default function CustomersWorkspace({supabase,initialReportDate,initialReportMode}){
-const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[invoiceItems,II]=useState([]),[searchName,SN]=useState(''),[searchPhone,SPH]=useState(''),[searchAddress,SAD]=useState(''),[searchNationalId,SNI]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
+const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[payments,PAY]=useState([]),[invoiceItems,II]=useState([]),[searchName,SN]=useState(''),[searchPhone,SPH]=useState(''),[searchAddress,SAD]=useState(''),[searchNationalId,SNI]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
 const[customer,F]=useState({name:'',phone:'',address:'',national_id:''});
 const[plan,P]=useState({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});
 const[products,PR]=useState([{name:'',price:''}]);
@@ -21,7 +27,7 @@ const[history,H]=useState([{amount:'',date:today()}]);
 const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'4',reduction:'0'});
 const[importPreview,IP]=useState(null),[importFile,IF]=useState(null),[importBusy,IB]=useState(false);
 const[reportDate,RD]=useState(initialReportDate||today()),[reportMode,RM]=useState(initialReportMode||'day');
-const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers'),[detailTab,DT]=useState('invoices'),[detailInvoiceId,DII]=useState(null),[installmentFilter,IFL]=useState('all');const[pageSize, setPageSize]=useState(20),[customerPage,setCustomerPage]=useState(1);const[editingPaidId,EPI]=useState(null),[paidDateDraft,PDD]=useState(''),[editingAdjustmentId,EAI]=useState(null),[adjustmentDraft,AD]=useState('0');
+const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers'),[detailTab,DT]=useState('invoices'),[detailInvoiceId,DII]=useState(null),[installmentFilter,IFL]=useState('all');const[pageSize, setPageSize]=useState(20),[customerPage,setCustomerPage]=useState(1);const[editingAdjustmentId,EAI]=useState(null),[adjustmentDraft,AD]=useState('0');const[newPayment,NP]=useState({amount:'',paid_at:today(),note:''});
 const customerFormRef=useRef(null),planFormRef=useRef(null);
 useEffect(()=>{if(showCustomer)customerFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showCustomer]);
 useEffect(()=>{if(showPlan)planFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showPlan]);
@@ -37,67 +43,46 @@ const reportSales=useMemo(()=>invoices.filter(iv=>iv.sale_date&&iv.sale_date>=re
 const reportSaleRows=useMemo(()=>reportSales.map(iv=>({iv,c:customers.find(c=>String(c.id)===String(iv.customer_id))})),[reportSales,customers]);
 const reportCash=reportSales.filter(iv=>Number(iv.down||0)>=Number(iv.price||0)-0.005);
 const reportInstallment=reportSales.filter(iv=>Number(iv.remain||0)>0.005);
-const reportPayments=inst.filter(p=>p.done&&p.paid_at&&p.paid_at>=reportRange.start&&p.paid_at<=reportRange.end);
+const reportPayments=payments.filter(p=>p.paid_at&&p.paid_at>=reportRange.start&&p.paid_at<=reportRange.end);
 const reportTotal=reportSales.reduce((sum,iv)=>sum+Number(iv.price||0),0);
 const reportDown=reportSales.reduce((sum,iv)=>sum+Number(iv.down||0),0);
-const reportInstallmentTotal=reportPayments.reduce((sum,p)=>sum+Number(p.amt||0),0);
+const reportInstallmentTotal=reportPayments.reduce((sum,p)=>sum+Number(p.amount||0),0);
 const reportDownReceived=reportSales.reduce((sum,iv)=>sum+Number(iv.down||0),0);
 const reportPaymentTotal=reportInstallmentTotal+reportDownReceived;
 
 async function load(){
  E('');
- const[a,b,c,d]=await Promise.all([
+ const[a,b,c,d,e]=await Promise.all([
   supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),
   supabase.from('invoices').select('*').order('id',{ascending:false}),
   supabase.from('installments').select('id,invoice_id,n,amt,due_date,done,paid_at').order('due_date'),
-  supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id')
+  supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id'),
+  supabase.from('payments').select('id,invoice_id,amount,paid_at,note,legacy_installment_id,created_at').order('paid_at')
  ]);
- if(a.error||b.error||c.error||d.error){E(a.error?.message||b.error?.message||c.error?.message||d.error.message);return}
- const invoiceRows=b.data||[],installmentRows=c.data||[];let repairWarning='';
- for(const iv of invoiceRows){
-  const related=installmentRows.filter(p=>String(p.invoice_id)===String(iv.id));
-  const paid=related.filter(p=>p.done).reduce((sum,p)=>sum+Number(p.amt||0),0);
-  const expected=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-paid-Number(iv.adjustment||0)).toFixed(2));
-  const unpaid=related.filter(p=>!p.done).sort((x,y)=>Number(x.n)-Number(y.n));
-  const unpaidTotal=unpaid.reduce((sum,p)=>sum+Number(p.amt||0),0);
-  const delta=Number((expected-unpaidTotal).toFixed(2));
-  if(unpaid.length&&Math.abs(delta)>0.005){
-   const last=unpaid[unpaid.length-1],nextAmt=Number((Number(last.amt||0)+delta).toFixed(2));
-   if(nextAmt>0){
-    const{error}=await supabase.from('installments').update({amt:nextAmt}).eq('id',last.id).eq('done',false);
-    if(error)repairWarning=repairWarning||('تعذر ضبط آخر قسط للفاتورة '+iv.id+': '+error.message);else last.amt=nextAmt;
-   }else repairWarning=repairWarning||('تعذر ضبط آخر قسط للفاتورة '+iv.id+' لأن التعديل سيجعله صفرًا أو أقل.');
-  }
-  if(Math.abs(Number(iv.remain||0)-expected)>0.005){
-   const{error}=await supabase.from('invoices').update({remain:expected}).eq('id',iv.id);
-   if(error)repairWarning=repairWarning||('تعذر تحديث المتبقي للفاتورة '+iv.id+': '+error.message);else iv.remain=expected;
-  }
- }
- C(a.data||[]);I(invoiceRows.map(iv=>({...iv,adjustment:Number(iv.adjustment||0)})));S(installmentRows);II(d.data||[]);
- if(repairWarning)E(repairWarning);
+ if(a.error||b.error||c.error||d.error||e.error){E(a.error?.message||b.error?.message||c.error?.message||d.error?.message||e.error?.message);return}
+ C(a.data||[]);I((b.data||[]).map(iv=>({...iv,adjustment:Number(iv.adjustment||0)})));S(c.data||[]);II(d.data||[]);PAY(e.data||[]);
 }
 useEffect(()=>{load()},[]);
 
+const scheduleRows=useMemo(()=>deriveInstallmentRows(inst,payments),[inst,payments]);
 const rows=useMemo(()=>customers.map(c=>{
- const inv=invoices.filter(x=>String(x.customer_id)===String(c.id));
- const ids=new Set(inv.map(x=>String(x.id)));
- const ps=inst.filter(x=>ids.has(String(x.invoice_id)));
- const total=inv.reduce((s,x)=>s+Number(x.price||0),0);
- const remain=inv.reduce((s,x)=>s+invoiceRemaining(x,inst),0);
-  const paid=inv.reduce((s,x)=>s+Number(x.down||0)+paidInstallmentTotal(inst,x.id),0);
- const next=ps.filter(x=>!x.done).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;
+ const inv=invoices.filter(x=>String(x.customer_id)===String(c.id));const ids=new Set(inv.map(x=>String(x.id)));
+ const ps=scheduleRows.filter(x=>ids.has(String(x.invoice_id)));const total=inv.reduce((s,x)=>s+Number(x.price||0),0);
+ const remain=inv.reduce((s,x)=>s+invoiceRemaining(x,payments),0);
+ const paid=inv.reduce((s,x)=>s+Number(x.down||0)+invoicePaymentTotal(payments,x.id),0);
+ const next=ps.filter(x=>x.outstanding>0.005).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;
  return {c,inv,ps,total,paid,remain,next};
-}).filter(x=>(!searchName.trim()||String(x.c.name||'').toLowerCase().includes(searchName.trim().toLowerCase()))&&(!searchPhone.trim()||String(x.c.phone||'').includes(searchPhone.trim()))&&(!searchAddress.trim()||String(x.c.address||'').toLowerCase().includes(searchAddress.trim().toLowerCase()))&&(!searchNationalId.trim()||String(x.c.national_id||'').includes(searchNationalId.trim()))),[customers,invoices,inst,searchName,searchPhone,searchAddress,searchNationalId]);
+}).filter(x=>(!searchName.trim()||String(x.c.name||'').toLowerCase().includes(searchName.trim().toLowerCase()))&&(!searchPhone.trim()||String(x.c.phone||'').includes(searchPhone.trim()))&&(!searchAddress.trim()||String(x.c.address||'').toLowerCase().includes(searchAddress.trim().toLowerCase()))&&(!searchNationalId.trim()||String(x.c.national_id||'').includes(searchNationalId.trim()))),[customers,invoices,scheduleRows,payments,searchName,searchPhone,searchAddress,searchNationalId]);
 
 const customerPageCount=Math.max(1,Math.ceil(rows.length/pageSize));
 const visibleCustomers=rows.slice((customerPage-1)*pageSize,customerPage*pageSize);
 useEffect(()=>{setCustomerPage(1)},[searchName,searchPhone,searchAddress,searchNationalId,pageSize]);
 useEffect(()=>{if(customerPage>customerPageCount)setCustomerPage(customerPageCount)},[customerPage,customerPageCount]);
-const dueRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date===today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
-const overdueRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date<today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
-const upcomingRows=useMemo(()=>inst.filter(p=>!p.done&&p.due_date>today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[inst,invoices]);
-const collectionRows=useMemo(()=>{const all=inst.filter(p=>!p.done).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date)));return collectionFilter==='overdue'?all.filter(x=>x.p.due_date<today()):collectionFilter==='today'?all.filter(x=>x.p.due_date===today()):collectionFilter==='upcoming'?all.filter(x=>x.p.due_date>today()):all},[inst,invoices,collectionFilter]);
-const overdueTotal=overdueRows.reduce((sum,x)=>sum+Number(x.p.amt||0),0);
+const dueRows=useMemo(()=>scheduleRows.filter(p=>p.outstanding>0.005&&p.due_date===today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[scheduleRows,invoices]);
+const overdueRows=useMemo(()=>scheduleRows.filter(p=>p.outstanding>0.005&&p.due_date<today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[scheduleRows,invoices]);
+const upcomingRows=useMemo(()=>scheduleRows.filter(p=>p.outstanding>0.005&&p.due_date>today()).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date))),[scheduleRows,invoices]);
+const collectionRows=useMemo(()=>{const all=scheduleRows.filter(p=>p.outstanding>0.005).map(p=>({p,iv:invoices.find(iv=>String(iv.id)===String(p.invoice_id))})).filter(x=>x.iv).sort((a,b)=>String(a.p.due_date).localeCompare(String(b.p.due_date)));return collectionFilter==='overdue'?all.filter(x=>x.p.due_date<today()):collectionFilter==='today'?all.filter(x=>x.p.due_date===today()):collectionFilter==='upcoming'?all.filter(x=>x.p.due_date>today()):all},[scheduleRows,invoices,collectionFilter]);
+const overdueTotal=overdueRows.reduce((sum,x)=>sum+Number(x.p.outstanding||0),0);
 const whatsappLink=(c,p,remain)=>'https://wa.me/'+phoneKey(c.phone)+'?text='+encodeURIComponent(p?('مرحبًا '+c.name+'، نذكركم بالقسط المستحق بقيمة '+fmt(p.amt)+' جنيه بتاريخ '+dateLabel(p.due_date)+'. إجمالي المتبقي عليكم '+fmt(remain)+' جنيه. شكرًا لكم.'):('مرحبًا '+c.name+'، إجمالي المتبقي عليكم '+fmt(remain)+' جنيه. لا يوجد قسط غير مدفوع مسجل حاليًا. شكرًا لكم.'));
 const selected=rows.find(x=>String(x.c.id)===String(selectedCustomer))||null;
 
@@ -150,14 +135,15 @@ async function savePlan(e){
   const{error:lineError}=await supabase.from('invoice_items').insert(lineRows);if(lineError)throw lineError;
   let schedule=[];
   if(oldOperation){
-   schedule=legacySchedule.map(x=>({invoice_id:iv.id,n:x.n,amt:x.amt,due_date:x.due_date,done:x.done,paid_at:x.done?x.due_date:null}));
+   schedule=legacySchedule.map(x=>({invoice_id:iv.id,n:x.n,amt:x.amt,due_date:x.due_date,done:false,paid_at:null}));
   }else{
-   schedule=old.map((x,i)=>({invoice_id:iv.id,n:-(i+1),amt:x.amt,due_date:x.date,done:true,paid_at:x.date}));
    let left=Number((price-down-oldTotal).toFixed(2));
     const count=Math.min(months,Math.ceil(left/monthly));
     for(let n=1;n<=count&&left>0;n++){const amt=n===count?left:Number(Math.min(monthly,left).toFixed(2));schedule.push({invoice_id:iv.id,n,amt,due_date:addMonth(today(),n),done:false});left=Number((left-amt).toFixed(2))}
   }
   if(schedule.length){const{error}=await supabase.from('installments').insert(schedule);if(error)throw error}
+  const openingPayments=oldOperation?legacySchedule.filter(x=>x.done).map(x=>({invoice_id:iv.id,amount:Number(x.amt),paid_at:x.due_date,note:'قسط مدفوع سابقًا عند تسجيل العملية القديمة'})):old.map(x=>({invoice_id:iv.id,amount:Number(x.amt),paid_at:x.date,note:'دفعة قديمة عند تسجيل العملية'}));
+  if(openingPayments.length){const{error}=await supabase.from('payments').insert(openingPayments);if(error)throw error}
   if(!oldOperation&&down>0){const{error:cashError}=await supabase.from('cash').insert({description:'مقدم فاتورة تقسيط رقم '+iv.id,amt:Number(down.toFixed(2)),dir:1});if(cashError)throw new Error('تم حفظ التقسيط لكن تعذر تسجيل المقدم في الخزينة: '+cashError.message)}
   P({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});PR([{name:'',price:''}]);H([{amount:'',date:today()}]);LG({purchase_date:today(),paid_count:'4',reduction:'0'});OO(false);SP(false);N(oldOperation?'تم حفظ العملية القديمة وجدول جميع الأقساط وتحديد الأقساط المدفوعة سابقًا.':'تم حفظ التقسيط وبنود الفاتورة والأقساط.');await load();
  }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
