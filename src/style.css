@@ -91,24 +91,27 @@
 @media(max-width:700px){.notice-modal-backdrop{padding:8px}.notice-modal{padding:8px}.notice-paper{padding:12mm 9mm;min-height:auto}.notice-tracking-form{grid-template-columns:1fr}.notice-signatures{gap:8px}.notice-signature{min-width:130px}}
 @page{size:A4 portrait;margin:0}
 @media print{
-  html,body{width:210mm!important;height:297mm!important;min-height:297mm!important;margin:0!important;padding:0!important;overflow:hidden!important}
+  html,body,#root{width:210mm!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}
+  body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body *{visibility:hidden!important}
   .notice-modal-backdrop,.notice-modal-backdrop *{visibility:visible!important}
-  .notice-modal-backdrop{position:fixed!important;inset:0 auto auto 0!important;width:210mm!important;height:297mm!important;padding:0!important;margin:0!important;background:#fff!important;overflow:hidden!important;display:block!important}
-  .notice-modal{position:relative!important;width:210mm!important;height:297mm!important;max-width:none!important;padding:0!important;margin:0!important;background:#fff!important;box-shadow:none!important;overflow:hidden!important}
+  .notice-modal-backdrop{position:static!important;display:block!important;width:210mm!important;height:auto!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important}
+  .notice-modal{position:static!important;display:block!important;width:210mm!important;height:auto!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;overflow:visible!important;background:#fff!important;box-shadow:none!important;border:0!important;border-radius:0!important}
   .notice-modal-toolbar,.notice-tracking-panel{display:none!important}
-  .notice-paper{position:relative!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;gap:0!important;box-sizing:border-box!important;width:210mm!important;height:297mm!important;min-height:0!important;max-height:297mm!important;max-width:none!important;margin:0!important;padding:17mm 18mm!important;overflow:hidden!important;box-shadow:none!important;break-after:avoid-page!important;page-break-after:avoid!important;break-inside:avoid-page!important;page-break-inside:avoid!important}
-  .notice-letterhead{text-align:center!important;align-self:stretch!important;margin:0 0 5mm!important;padding-bottom:5mm!important;border-bottom:2px solid #333!important}
-  .notice-letterhead h2{font-size:27px!important}
-  .notice-letterhead h3{font-size:21px!important}
-  .notice-letterhead p{font-size:15px!important}
-  .notice-title{font-size:23px!important;margin:0!important;padding:12px!important}
-  .notice-recipient{font-size:18px!important;line-height:2!important;margin:0!important}
-  .notice-body{font-size:18px!important;line-height:2.15!important;margin:0!important}
-  .notice-table{font-size:17px!important;margin:0!important;break-inside:avoid!important;page-break-inside:avoid!important}
-  .notice-table th,.notice-table td{padding:13px 9px!important}
-  .notice-warning{font-size:17px!important;line-height:2.1!important;padding:16px 18px!important;margin:0!important;background:#f2f2f2!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .notice-signatures{font-size:17px!important;margin:0!important;break-inside:avoid!important;page-break-inside:avoid!important}
-  .notice-signature{min-width:190px!important}
-  .notice-table th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .notice-paper{position:absolute!important;top:0!important;left:0!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;gap:0!important;box-sizing:border-box!important;width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;max-width:none!important;margin:0!important;padding:17mm 19mm!important;overflow:hidden!important;background:#fff!important;color:#111!important;box-shadow:none!important;border:0!important;break-after:avoid!important;page-break-after:avoid!important;break-inside:avoid!important;page-break-inside:avoid!important}
+  .notice-letterhead{text-align:center!important;align-self:stretch!important;width:100%!important;margin:0!important;padding:0 0 6mm!important;border-bottom:2px solid #333!important}
+  .notice-letterhead h2{font-size:29px!important;line-height:1.5!important;margin:0 0 2mm!important}
+  .notice-letterhead h3{font-size:23px!important;line-height:1.5!important;margin:0 0 1mm!important}
+  .notice-letterhead p{font-size:16px!important;line-height:1.6!important;margin:0!important}
+  .notice-title{font-size:24px!important;line-height:1.6!important;margin:0!important;padding:3mm!important;border:1.5px solid #555!important;text-align:center!important}
+  .notice-recipient{font-size:20px!important;line-height:2!important;margin:0!important}
+  .notice-recipient p{margin:0!important}
+  .notice-body{font-size:19px!important;line-height:2.15!important;text-align:justify!important;margin:0!important}
+  .notice-table{width:100%!important;border-collapse:collapse!important;font-size:18px!important;text-align:center!important;margin:0!important;break-inside:avoid!important;page-break-inside:avoid!important}
+  .notice-table th,.notice-table td{border:1px solid #666!important;padding:4mm 3mm!important}
+  .notice-table th{background:#e9e9e9!important;font-weight:800!important}
+  .notice-warning{font-size:18px!important;line-height:2.1!important;padding:5mm!important;margin:0!important;border:1px solid #aaa!important;background:#f1f1f1!important;text-align:justify!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+  .notice-signatures{display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:20mm!important;font-size:18px!important;line-height:2!important;margin:0!important;break-inside:avoid!important;page-break-inside:avoid!important}
+  .notice-signature{min-width:55mm!important;text-align:center!important}
+  .notice-table th,.notice-warning{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 }
