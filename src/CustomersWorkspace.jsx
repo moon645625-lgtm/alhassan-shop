@@ -196,9 +196,8 @@ async function saveInvoiceAdjustment(iv){
  if(!unpaid.length&&delta!==0)return E('لا توجد أقساط غير مسددة لترحيل فرق المدفوع إليها.');
  const last=unpaid[unpaid.length-1]||null;
  const nextLast=last?Number((Number(last.amt||0)-delta).toFixed(2)):0;
- if(last&&nextLast<=0)return E('قيمة التعديل أكبر من القسط الأخير المتبقي.');
- const currentUnpaid=unpaid.reduce((sum,p)=>sum+Number(p.outstanding||0),0);
- const remain=Number((currentUnpaid-delta).toFixed(2));
+ if(last&&nextLast<Number(last.paidAmount||0)-0.005)return E('قيمة التعديل أكبر من المتبقي في القسط الأخير.');
+ const remain=invoiceRemaining({...iv,adjustment},payments);
  if(remain<0)return E('المتبقي لا يمكن أن يكون سالبًا.');
  E('');N('');B(true);
  try{
