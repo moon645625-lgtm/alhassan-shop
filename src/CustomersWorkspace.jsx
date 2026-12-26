@@ -25,7 +25,7 @@ useEffect(()=>{if(showCustomer)customerFormRef.current?.scrollIntoView({behavior
 useEffect(()=>{if(showPlan)planFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showPlan]);
 useEffect(()=>{if(initialReportDate)RD(initialReportDate);if(initialReportMode)RM(initialReportMode)},[initialReportDate,initialReportMode]);
 const legacyMonths=Number(plan.months||0),legacyMonthly=Number(plan.monthly||0),legacyPaidCount=Number(legacy.paid_count||0);
-const legacySchedule=Array.from({length:Math.max(0,Math.min(legacyMonths,120))},(_,i)=>({n:i+1,amt:Number(Math.min(legacyMonthly,Math.max(0,remainingAfterDown-i*legacyMonthly)).toFixed(2)),due_date:addMonth(legacy.purchase_date,i+1),done:i<legacyPaidCount})).filter(x=>x.amt>0);
+const legacySchedule=Array.from({length:Math.max(0,Math.min(legacyMonths,120))},(_,i)=>({n:i+1,amt:Number((i===legacyMonths-1?Math.max(0,remainingAfterDown-i*legacyMonthly):legacyMonthly).toFixed(2)),due_date:addMonth(legacy.purchase_date,i+1),done:i<legacyPaidCount})).filter(x=>x.amt>0);
 const legacyPaid=Number((Number(plan.down||0)+legacySchedule.filter(x=>x.done).reduce((a,x)=>a+x.amt,0)).toFixed(2));
 const legacyRemain=Number(legacySchedule.filter(x=>!x.done).reduce((a,x)=>a+x.amt,0).toFixed(2));
 const legacyNext=legacySchedule.find(x=>!x.done);
