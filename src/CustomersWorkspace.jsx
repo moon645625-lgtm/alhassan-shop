@@ -16,7 +16,7 @@ const deriveInstallmentRows=(schedule,paymentRows)=>{
  return result;
 };
 
-export default function CustomersWorkspace({supabase,initialReportDate,initialReportMode}){
+export default function CustomersWorkspace({supabase,initialReportDate,initialReportMode,initialCustomerId}){
 const[customers,C]=useState([]),[invoices,I]=useState([]),[inst,S]=useState([]),[payments,PAY]=useState([]),[invoiceItems,II]=useState([]),[searchName,SN]=useState(''),[searchPhone,SPH]=useState(''),[searchAddress,SAD]=useState(''),[searchNationalId,SNI]=useState(''),[selectedCustomer,SC]=useState(null),[openInvoice,OI]=useState(null),[showCustomer,SCF]=useState(false),[showPlan,SP]=useState(false),[busy,B]=useState(false),[error,E]=useState(''),[notice,N]=useState('');
 const[customer,F]=useState({name:'',phone:'',address:'',national_id:''});
 const[plan,P]=useState({customer_id:'',down:'0',months:'12',monthly:'',first_due_date:today()});
@@ -32,6 +32,7 @@ const customerFormRef=useRef(null),planFormRef=useRef(null);
 useEffect(()=>{if(showCustomer)customerFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showCustomer]);
 useEffect(()=>{if(showPlan)planFormRef.current?.scrollIntoView({behavior:'smooth',block:'start'});},[showPlan]);
 useEffect(()=>{if(initialReportDate)RD(initialReportDate);if(initialReportMode)RM(initialReportMode)},[initialReportDate,initialReportMode]);
+useEffect(()=>{if(initialCustomerId!==null&&initialCustomerId!==undefined){SC(initialCustomerId);OI(null);DT('invoices');WT('customers');}},[initialCustomerId]);
 const legacyMonths=Number(plan.months||0),legacyMonthly=Number(plan.monthly||0),legacyPaidCount=Number(legacy.paid_count||0);
 const legacyReduction=Math.max(0,Number(legacy.reduction||0));
 const legacySchedule=Array.from({length:Math.max(0,Math.min(legacyMonths,120))},(_,i)=>({n:i+1,amt:Number((i===legacyMonths-1?Math.max(0,remainingAfterDown-i*legacyMonthly+legacyReduction):legacyMonthly).toFixed(2)),due_date:addMonth(legacy.purchase_date,i+1),done:i<legacyPaidCount})).filter(x=>x.amt>0);
