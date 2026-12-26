@@ -160,7 +160,7 @@ async function deleteInvoiceProduct(iv,product){
  try{
   let r=await supabase.from('invoice_items').delete().eq('id',product.id);if(r.error)throw r.error;
   const nextItem=nextProducts.map(x=>x.product_name).join('، ');
-  const nextRemain=Number(Math.max(0,nextTotal-Number(iv.down||0)).toFixed(2));
+  const nextRemain=Number(Math.max(0,nextTotal-Number(iv.down||0)+Number(iv.adjustment||0)).toFixed(2));
   r=await supabase.from('invoices').update({item:nextItem,price:nextTotal,remain:nextRemain}).eq('id',iv.id);if(r.error)throw r.error;
   const unpaid=selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)&&!p.done);
   const oldSchedule=unpaid.reduce((sum,p)=>sum+Number(p.amt||0),0);
