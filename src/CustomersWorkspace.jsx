@@ -144,7 +144,7 @@ async function savePlan(e){
  try{
   const remain=oldOperation?legacyRemain:Number((price-down-oldTotal).toFixed(2));
   const legacyItem=products.map(x=>x.name.trim()).join('، ');
-  const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:legacyItem,price,down,remain,months,monthly,sale_date:oldOperation?legacy.purchase_date:today()}).select('id').single();
+  const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:legacyItem,price,down,remain,months,monthly,adjustment:oldOperation?legacyReduction:0,sale_date:oldOperation?legacy.purchase_date:today()}).select('id').single();
   if(ie)throw ie;
   const lineRows=products.map(x=>({invoice_id:iv.id,product_name:x.name.trim(),price:Number(x.price)}));
   const{error:lineError}=await supabase.from('invoice_items').insert(lineRows);if(lineError)throw lineError;
