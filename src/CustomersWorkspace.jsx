@@ -234,9 +234,10 @@ async function deletePayment(payment,iv){
  try{
   const{error}=await supabase.from('payments').delete().eq('id',payment.id);
   if(error)throw error;
-  const cashDescription='دفعة رقم '+payment.id+' للفاتورة '+iv.id;
-  const{error:cashError}=await supabase.from('cash').delete().eq('description',cashDescription).eq('dir',1);
-  if(cashError)throw new Error('تم حذف الدفعة، لكن تعذر حذف حركتها المطابقة من الخزينة: '+cashError.message);
+  const cashDescriptions=['دفعة رقم '+payment.id+' للفاتورة '+iv.id];
+  const legacyInstallment=inst.find(row=>String(row.id)===String(payment.legacy_installment_id));
+  if(legacyInstallment)cashDescriptions.push('تحصيل قسط رقم '+legacyInstallment.n+' - فاتورة '+iv.id);
+  for(const description of cashDescriptions){const{error:cashError}=await supabase.from('cash').delete().eq('description',description).eq('dir',1);if(cashError)throw new Error('تم حذف الدفعة، لكن تعذر حذف حركتها المطابقة من الخزينة: '+cashError.message);}
   const remain=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-Number(iv.adjustment||0)-(invoicePaymentTotal(payments,iv.id)-Number(payment.amount||0))).toFixed(2));
   const{error:invoiceError}=await supabase.from('invoices').update({remain}).eq('id',iv.id);
   if(invoiceError)throw invoiceError;
