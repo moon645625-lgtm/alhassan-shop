@@ -45,12 +45,12 @@ async function load(){
  E('');
  const[a,b,c,d]=await Promise.all([
   supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),
-  supabase.from('invoices').select('id,customer_id,item,price,down,remain,months,monthly,notes,sale_date,adjustment').order('id',{ascending:false}),
+  supabase.from('invoices').select('*').order('id',{ascending:false}),
   supabase.from('installments').select('id,invoice_id,n,amt,due_date,done,paid_at').order('due_date'),
   supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id')
  ]);
  if(a.error||b.error||c.error||d.error){E(a.error?.message||b.error?.message||c.error?.message||d.error.message);return}
- C(a.data||[]);I(b.data||[]);S(c.data||[]);II(d.data||[]);
+ C(a.data||[]);I((b.data||[]).map(iv=>({...iv,adjustment:Number(iv.adjustment||0)})));S(c.data||[]);II(d.data||[]);
 }
 useEffect(()=>{load()},[]);
 
