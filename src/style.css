@@ -124,3 +124,12 @@
 .customer-notice-history-table th{background:#f1f5f9;color:#334155;font-weight:800;white-space:nowrap;padding:11px 12px;border-bottom:1px solid #e2e8f0}
 .customer-notice-history-table td{padding:10px 12px;border-bottom:1px solid #edf0f5;white-space:nowrap}
 .customer-notice-history-table tbody tr:last-child td{border-bottom:0}
+
+
+/* Keep invoice details fully visible on narrow mobile screens. */
+.customer-invoice-toggle{box-sizing:border-box;width:100%;max-width:100%;min-width:0;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:14px;border:0;background:#fff;text-align:right;cursor:pointer;color:#0f172a;}
+.customer-invoice-toggle-info{display:block;flex:1 1 auto;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal;}
+.customer-invoice-toggle-info>b{display:block;font-size:16px;margin-bottom:4px;}
+.customer-invoice-toggle-info>small{display:block;color:#64748b;font-size:12px;line-height:1.8;white-space:normal;overflow-wrap:anywhere;}
+.customer-invoice-toggle-action{flex:0 0 auto;max-width:92px;font-size:12px;color:#1d4ed8;font-weight:700;white-space:normal;}
+@media(max-width:480px){.customer-invoice-toggle{gap:7px;padding:12px 10px}.customer-invoice-toggle-action{max-width:72px;font-size:11px}}
