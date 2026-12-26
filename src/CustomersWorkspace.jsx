@@ -112,7 +112,7 @@ async function savePlan(e){
  if(duplicateOperation&&!window.confirm('تنبيه: توجد عملية سابقة لنفس العميل وبنفس المنتج وإجمالي السعر. هل تريد حفظ عملية جديدة رغم التشابه؟'))return;
  if(oldOperation){
   if(!legacy.purchase_date||!Number.isInteger(legacyPaidCount)||legacyPaidCount<0||legacyPaidCount>months)return E('راجع تاريخ الشراء وعدد الأقساط المدفوعة سابقًا.');
-  if(monthly*months+0.005<price-down||monthly*(months-1)>=price-down)return E('راجع قيمة القسط وعدد الأقساط: يجب أن تغطي الأقساط المتبقي، مع وجود مبلغ موجب في كل قسط.');
+  if(monthly*(months-1)>=price-down-0.005)return E('قيمة القسط كبيرة على عدد الأقساط؛ يجب أن يظل آخر قسط بمبلغ موجب.');
   if(legacySchedule.length!==months||legacySchedule.some(x=>!(x.amt>0)))return E('راجع قيمة القسط وعدد الأقساط.');
  }else{
   if(monthly*months+0.005<price-down)return E('راجع قيمة القسط وعدد الأقساط؛ إجمالي الأقساط يجب أن يغطي المتبقي بعد المقدم.');
