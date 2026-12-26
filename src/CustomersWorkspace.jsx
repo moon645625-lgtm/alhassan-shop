@@ -182,13 +182,25 @@ async function saveInvoiceAdjustment(iv){
  const raw=String(adjustmentDraft).trim();
  if(raw===''||!Number.isFinite(Number(raw)))return E('اكتب قيمة صحيحة لفرق المدفوع سابقًا.');
  const adjustment=Number(Number(raw).toFixed(2));
- const paidCount=selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)&&p.done).length;
- const remain=Number(((Number(iv.price||0)-Number(iv.down||0))-(paidCount*Number(iv.monthly||0))+adjustment).toFixed(2));
+ const previousAdjustment=Number(iv.adjustment||0);
+ const delta=Number((adjustment-previousAdjustment).toFixed(2));
+ const unpaid=inst.filter(p=>String(p.invoice_id)===String(iv.id)&&!p.done).sort((a,b)=>Number(a.n)-Number(b.n));
+ if(!unpaid.length&&delta!==0)return E('لا توجد أقساط غير مسددة لترحيل فرق المدفوع إليها.');
+ const last=unpaid[unpaid.length-1]||null;
+ const nextLast=last?Number((Number(last.amt||0)+delta).toFixed(2)):0;
+ if(last&&nextLast<=0)return E('قيمة التعديل أكبر من القسط الأخير المتبقي.');
+ const currentUnpaid=unpaid.reduce((sum,p)=>sum+Number(p.amt||0),0);
+ const remain=Number((currentUnpaid+delta).toFixed(2));
+ if(remain<0)return E('المتبقي لا يمكن أن يكون سالبًا.');
  E('');N('');B(true);
  try{
+  if(last&&delta!==0){
+   const{error}=await supabase.from('installments').update({amt:nextLast}).eq('id',last.id).eq('invoice_id',iv.id).eq('done',false);
+   if(error)throw error;
+  }
   const{error}=await supabase.from('invoices').update({adjustment,remain}).eq('id',iv.id);
   if(error)throw error;
-  EAI(null);AD('0');N('تم حفظ فرق المدفوع سابقًا وتحديث المتبقي.');await load();
+  EAI(null);AD('0');N('تم حفظ فرق المدفوع وترحيله إلى آخر قسط غير مسدد فقط، دون تغيير الأقساط المسددة.');await load();
  }catch(err){E(err.message||'تعذر حفظ فرق المدفوع سابقًا.')}finally{B(false)}
 }
 async function savePaidDate(p){
