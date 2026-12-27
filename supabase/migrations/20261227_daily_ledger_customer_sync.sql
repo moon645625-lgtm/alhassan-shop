@@ -78,8 +78,9 @@ begin
 
   if tg_op = 'UPDATE' then
     update public.cash
-      set amt = new.amount
-      where dir = 1 and description = 'دفعة رقم ' || new.id || ' للفاتورة ' || new.invoice_id;
+      set amt = new.amount,
+          description = 'دفعة رقم ' || new.id || ' للفاتورة ' || new.invoice_id
+      where dir = 1 and description = 'دفعة رقم ' || new.id || ' للفاتورة ' || old.invoice_id;
   end if;
 
   if tg_op = 'UPDATE' and old.invoice_id is distinct from new.invoice_id then
