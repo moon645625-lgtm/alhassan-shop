@@ -401,3 +401,38 @@
 .daily-customer-fields label{display:grid;gap:6px;font-weight:700;color:#334155}
 .daily-customer-fields select{width:100%;min-width:0;border:1px solid #cbd5e1;border-radius:9px;padding:10px;font:inherit;background:#fff}
 @media(max-width:600px){.daily-customer-fields{grid-template-columns:1fr}}
+
+
+/* Supplier credit purchase workspace */
+.supplier-credit-fields,.supplier-payment-form,.supplier-section{margin-top:18px;padding:16px;border:1px solid var(--border,#ddd);border-radius:14px;background:var(--panel,#fff)}
+.supplier-credit-fields h3,.supplier-payment-form h3,.supplier-section h3{margin:0 0 12px}
+.supplier-credit-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}
+.supplier-credit-fields h3,.supplier-credit-fields small{grid-column:1/-1}
+.supplier-toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:14px 0}
+.supplier-toolbar label,.supplier-payment-form label{display:flex;flex-direction:column;gap:6px;flex:1;min-width:180px}
+.supplier-name{margin:18px 0 10px}
+.supplier-name small{font-weight:400;color:var(--muted,#777)}
+.supplier-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.supplier-totals>div{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--border,#ddd);border-radius:12px;background:var(--surface,#f8f8f8)}
+.supplier-totals span,.supplier-invoice-head small,.supplier-invoice-items,.supplier-invoice-foot,.supplier-payment-row small{color:var(--muted,#777);font-size:13px}
+.supplier-totals b{font-size:19px}
+.supplier-alert{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;margin:12px 0;border-radius:10px;background:#fff1e8;color:#9b3d12}
+.supplier-invoice-card{border:1px solid var(--border,#ddd);border-radius:12px;padding:14px;margin:10px 0}
+.supplier-invoice-head,.supplier-invoice-foot,.supplier-payment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.supplier-invoice-head>div,.supplier-payment-row>div:first-child{display:flex;flex-direction:column;gap:4px}
+.supplier-invoice-items{margin:12px 0;display:grid;gap:6px}
+.supplier-invoice-items>div{display:flex;justify-content:space-between;gap:10px}
+.supplier-invoice-foot{padding:10px 0;border-top:1px solid var(--border,#ddd);border-bottom:1px solid var(--border,#ddd);margin-bottom:10px}
+.supplier-schedule{margin-top:12px;display:grid;gap:6px}
+.supplier-installment{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;background:var(--surface,#f8f8f8);font-size:13px}
+.supplier-installment.done{opacity:.65}
+.supplier-installment.late{background:#fff1e8;color:#9b3d12}
+.supplier-payment-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.supplier-payment-actions{display:flex;gap:8px}
+.supplier-payment-row{padding:12px 0;border-bottom:1px solid var(--border,#ddd)}
+@media(max-width:700px){
+ .supplier-credit-fields,.supplier-totals,.supplier-payment-fields{grid-template-columns:1fr}
+ .supplier-installment{grid-template-columns:1fr auto}
+ .supplier-installment b{grid-column:1/-1}
+ .supplier-invoice-foot{align-items:flex-start;flex-direction:column}
+}
