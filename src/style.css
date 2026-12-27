@@ -317,3 +317,43 @@
     word-break: normal !important;
   }
 }
+
+
+/* Final customer-statement print corrections: one flow element, notes within it */
+@media print {
+  body.printing-customer-statement .customer-statement-print {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 1mm !important;
+    overflow: visible !important;
+    break-before: auto !important;
+    page-break-before: auto !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print section {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.printing-customer-statement .statement-print-note,
+  body.printing-customer-statement .statement-print-footer {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 4mm 0 0 !important;
+    padding: 0 !important;
+    color: #333 !important;
+    text-align: center !important;
+    font-size: 9pt !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
