@@ -236,3 +236,19 @@ end $$;
 
 revoke all on function public.create_purchase_invoice_v2(bigint,date,numeric,text,numeric,date,jsonb) from public,anon;
 grant execute on function public.create_purchase_invoice_v2(bigint,date,numeric,text,numeric,date,jsonb) to authenticated;
+
+
+-- Keep supplier purchasing data available to signed-in app users only.
+alter table public.suppliers enable row level security;
+alter table public.purchase_invoices enable row level security;
+alter table public.purchase_items enable row level security;
+alter table public.supplier_payments enable row level security;
+drop policy if exists "suppliers_authenticated_all" on public.suppliers;
+create policy "suppliers_authenticated_all" on public.suppliers for all to authenticated using (true) with check (true);
+drop policy if exists "purchase_invoices_authenticated_all" on public.purchase_invoices;
+create policy "purchase_invoices_authenticated_all" on public.purchase_invoices for all to authenticated using (true) with check (true);
+drop policy if exists "purchase_items_authenticated_all" on public.purchase_items;
+create policy "purchase_items_authenticated_all" on public.purchase_items for all to authenticated using (true) with check (true);
+drop policy if exists "supplier_payments_authenticated_all" on public.supplier_payments;
+create policy "supplier_payments_authenticated_all" on public.supplier_payments for all to authenticated using (true) with check (true);
+grant select,insert,update,delete on public.suppliers to authenticated;
