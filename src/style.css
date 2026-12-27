@@ -357,3 +357,96 @@
     page-break-inside: avoid !important;
   }
 }
+
+
+/* Let the customer statement flow naturally across the printable page */
+@media print {
+  @page { size: A4 portrait; margin: 8mm; }
+
+  html,
+  body.printing-customer-statement,
+  body.printing-customer-statement #root {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    break-before: auto !important;
+    page-break-before: auto !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print header {
+    display: block !important;
+    margin: 0 0 3mm !important;
+    padding: 0 0 2mm !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print h1 {
+    font-size: 15pt !important;
+    margin: 0 0 1mm !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print h2 {
+    font-size: 12pt !important;
+    margin: 0 0 1mm !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print header p {
+    margin: 0 !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print section,
+  body.printing-customer-statement .customer-statement-print .statement-notices-print {
+    margin: 0 0 3mm !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+    break-before: auto !important;
+    page-break-before: auto !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print section h3 {
+    margin: 1mm 0 !important;
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print thead {
+    display: table-header-group !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.printing-customer-statement .statement-print-note,
+  body.printing-customer-statement .statement-print-footer {
+    position: static !important;
+    display: block !important;
+    margin: 2mm 0 0 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+}
