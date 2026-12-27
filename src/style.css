@@ -162,3 +162,67 @@
  html:has(body.printing-customer-statement),body.printing-customer-statement{width:auto!important;height:auto!important;min-height:297mm!important;overflow:visible!important}
  body.printing-customer-statement #root{width:auto!important;height:auto!important;min-height:297mm!important;overflow:visible!important}
 }
+
+
+/* Keep customer account statement fully inside the printable A4 area */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
+
+  html,
+  body,
+  body.printing-customer-statement,
+  body.printing-customer-statement #root {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+  }
+
+  body.printing-customer-statement #root {
+    position: static !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 2mm !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    direction: rtl !important;
+    text-align: right !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print *,
+  body.printing-customer-statement .customer-statement-print *::before,
+  body.printing-customer-statement .customer-statement-print *::after {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print .customer-installment-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print .customer-installment-table th,
+  body.printing-customer-statement .customer-statement-print .customer-installment-table td {
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+  }
+}
