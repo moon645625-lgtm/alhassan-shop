@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import CustomersWorkspace from './CustomersWorkspace.jsx';
 import CustomerNotice from './CustomerNotice.jsx';
+import DailyLedger from './DailyLedger.jsx';
 import { createClient } from '@supabase/supabase-js';
-import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet } from 'lucide-react';
+import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet, CalendarDays } from 'lucide-react';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -624,7 +625,7 @@ export default function App() {
     {!showStaffSignup && <small>تسجيل الشريك يتطلب كود دعوة صالحًا من المدير.</small>}
   </form></main>;
 
-  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
+  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
   return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<><div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>المبيعات اليومية</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':dashboard.salesCount+' عملية · افتح تقرير اليوم'}</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>فتح إدارة العملاء</small></button>
