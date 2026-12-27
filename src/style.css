@@ -226,3 +226,94 @@
     word-break: normal !important;
   }
 }
+
+
+/* Isolate the customer statement as the only printable document */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+
+  html,
+  body.printing-customer-statement {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body.printing-customer-statement * {
+    visibility: hidden !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print,
+  body.printing-customer-statement .customer-statement-print * {
+    visibility: visible !important;
+  }
+
+  body.printing-customer-statement .notice-modal-backdrop,
+  body.printing-customer-statement .notice-modal-backdrop * {
+    visibility: hidden !important;
+  }
+
+  body.printing-customer-statement #root {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print {
+    display: block !important;
+    position: fixed !important;
+    top: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    left: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 1mm !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+    background: #fff !important;
+    color: #111 !important;
+    direction: rtl !important;
+    font-family: 'Cairo', sans-serif !important;
+    transform: none !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print,
+  body.printing-customer-statement .customer-statement-print * {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print section {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print .customer-installment-table {
+    display: table !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    table-layout: fixed !important;
+    border-collapse: collapse !important;
+  }
+
+  body.printing-customer-statement .customer-statement-print .customer-installment-table th,
+  body.printing-customer-statement .customer-statement-print .customer-installment-table td {
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    word-break: normal !important;
+  }
+}
