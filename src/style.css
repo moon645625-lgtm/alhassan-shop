@@ -147,6 +147,7 @@
  @page{size:A4 portrait;margin:12mm}
  body *{visibility:hidden!important}
  .customer-statement-print,.customer-statement-print *{visibility:visible!important}
+ .notice-modal-backdrop,.notice-modal-backdrop *{visibility:visible!important}
  .customer-statement-print{display:block!important;position:absolute!important;inset:0!important;width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important;font-family:'Cairo',sans-serif!important;direction:rtl!important}
  .customer-statement-print header{text-align:center;border-bottom:2px solid #333;padding-bottom:8mm;margin-bottom:8mm}
  .customer-statement-print h1{font-size:20pt;margin:0 0 3mm}.customer-statement-print h2{font-size:16pt;margin:0 0 3mm}.customer-statement-print header p{font-size:10pt;margin:0}
