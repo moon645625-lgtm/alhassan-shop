@@ -83,12 +83,14 @@ begin
       where dir = 1 and description = 'دفعة رقم ' || new.id || ' للفاتورة ' || old.invoice_id;
   end if;
 
-  if tg_op = 'UPDATE' and old.invoice_id is distinct from new.invoice_id then
-    update public.invoices i
-      set remain = greatest(0, coalesce(i.price,0) - coalesce(i.down,0)
-        - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = i.id),0)
-        + coalesce(i.adjustment,0))
-      where i.id = old.invoice_id;
+  if tg_op = 'UPDATE' then
+    if old.invoice_id is distinct from new.invoice_id then
+      update public.invoices i
+        set remain = greatest(0, coalesce(i.price,0) - coalesce(i.down,0)
+          - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = i.id),0)
+          + coalesce(i.adjustment,0))
+        where i.id = old.invoice_id;
+    end if;
   end if;
 
   -- The daily-entry trigger already owns the row when it creates/updates a payment.
