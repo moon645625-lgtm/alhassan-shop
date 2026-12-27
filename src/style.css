@@ -133,3 +133,26 @@
 .customer-invoice-toggle-info>small{display:block;color:#64748b;font-size:12px;line-height:1.8;white-space:normal;overflow-wrap:anywhere;}
 .customer-invoice-toggle-action{flex:0 0 auto;max-width:92px;font-size:12px;color:#1d4ed8;font-weight:700;white-space:normal;}
 @media(max-width:480px){.customer-invoice-toggle{gap:7px;padding:12px 10px}.customer-invoice-toggle-action{max-width:72px;font-size:11px}}
+
+/* Customer account statement and installment schedule */
+.customer-installment-table-wrap{width:100%;overflow-x:auto;margin-top:12px;border:1px solid #e2e8f0;border-radius:10px;background:#fff}
+.customer-installment-table{width:100%;min-width:760px;border-collapse:collapse;text-align:center;font-size:13px}
+.customer-installment-table th{padding:11px 9px;background:#f1f5f9;color:#334155;font-weight:800;white-space:nowrap;border-bottom:1px solid #e2e8f0}
+.customer-installment-table td{padding:10px 9px;border-bottom:1px solid #edf0f5;white-space:nowrap}
+.customer-installment-table tbody tr:last-child td{border-bottom:0}
+.customer-installment-table .paid{color:#15803d;font-weight:800}.customer-installment-table .late{color:#b91c1c;font-weight:800}.customer-installment-table .pending{color:#64748b}
+.customer-installment-filters{gap:7px}.customer-installment-filters button{font-size:13px;padding:8px 11px}
+.customer-statement-print{display:none}
+@media print{
+ @page{size:A4 portrait;margin:12mm}
+ body *{visibility:hidden!important}
+ .customer-statement-print,.customer-statement-print *{visibility:visible!important}
+ .customer-statement-print{display:block!important;position:absolute!important;inset:0!important;width:100%!important;margin:0!important;padding:0!important;background:#fff!important;color:#111!important;font-family:'Cairo',sans-serif!important;direction:rtl!important}
+ .customer-statement-print header{text-align:center;border-bottom:2px solid #333;padding-bottom:8mm;margin-bottom:8mm}
+ .customer-statement-print h1{font-size:20pt;margin:0 0 3mm}.customer-statement-print h2{font-size:16pt;margin:0 0 3mm}.customer-statement-print header p{font-size:10pt;margin:0}
+ .customer-statement-print section{margin:0 0 8mm;break-inside:avoid;page-break-inside:avoid}
+ .customer-statement-print section h3{font-size:12pt;margin:0 0 2mm}.customer-statement-print section p{font-size:10pt;margin:0 0 3mm}
+ .customer-statement-print .customer-installment-table{width:100%;min-width:0;font-size:8pt;table-layout:auto}
+ .customer-statement-print .customer-installment-table th,.customer-statement-print .customer-installment-table td{padding:2mm 1mm;white-space:normal;border:1px solid #777}
+ .customer-statement-print .customer-installment-table th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
