@@ -358,3 +358,39 @@
 .daily-report-table th{background:#f1f5f9;padding:11px 9px;white-space:nowrap}
 .daily-report-table td{padding:10px 9px;border-top:1px solid #edf0f5;white-space:nowrap}
 @media(max-width:600px){.daily-breakdown{grid-template-columns:1fr}.daily-entry{align-items:flex-start}.daily-entry>strong{margin-inline-start:auto}.daily-reports .section-heading{align-items:flex-start;flex-direction:column}.daily-close-row{align-items:flex-start}.daily-close-row button{width:100%}}
+
+
+/* Fix: the older notice-print rules collapse the page and #root.
+   Restore normal print flow only while printing the customer statement. */
+@media print {
+  html:has(body.printing-customer-statement) {
+    width: auto !important;
+    height: auto !important;
+    min-height: 100% !important;
+    overflow: visible !important;
+  }
+
+  html body.printing-customer-statement {
+    width: auto !important;
+    height: auto !important;
+    min-height: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
+  html body.printing-customer-statement > #root {
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  html body.printing-customer-statement > .customer-statement-print-document {
+    display: block !important;
+    visibility: visible !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
