@@ -157,3 +157,8 @@
  .customer-statement-print .customer-installment-table th,.customer-statement-print .customer-installment-table td{padding:2mm 1mm;white-space:normal;border:1px solid #777}
  .customer-statement-print .customer-installment-table th{background:#eee!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+@media print{
+ html:has(body.printing-customer-statement),body.printing-customer-statement{width:auto!important;height:auto!important;min-height:297mm!important;overflow:visible!important}
+ body.printing-customer-statement #root{width:auto!important;height:auto!important;min-height:297mm!important;overflow:visible!important}
+}
