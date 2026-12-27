@@ -46,6 +46,15 @@ declare
 begin
   if tg_op = 'DELETE' then
     v_old_invoice_id := old.invoice_id;
+    -- Keep the existing cash book aligned when the customer screen had created a matching cash row.
+    delete from public.cash
+      where dir = 1 and description = 'دفعة رقم ' || old.id || ' للفاتورة ' || old.invoice_id;
+    if old.legacy_installment_id is not null then
+      delete from public.cash
+        where dir = 1 and description = 'تحصيل قسط رقم ' ||
+          (select n from public.installments where id = old.legacy_installment_id) ||
+          ' - فاتورة ' || old.invoice_id;
+    end if;
     update public.invoices i
       set remain = greatest(0, coalesce(i.price,0) - coalesce(i.down,0)
         - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = i.id),0)
@@ -66,6 +75,12 @@ begin
       - coalesce((select sum(p.amount) from public.payments p where p.invoice_id = i.id),0)
       + coalesce(i.adjustment,0))
     where i.id = v_new_invoice_id;
+
+  if tg_op = 'UPDATE' then
+    update public.cash
+      set amt = new.amount
+      where dir = 1 and description = 'دفعة رقم ' || new.id || ' للفاتورة ' || new.invoice_id;
+  end if;
 
   if tg_op = 'UPDATE' and old.invoice_id is distinct from new.invoice_id then
     update public.invoices i
