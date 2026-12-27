@@ -112,7 +112,7 @@ export default function DailyLedger({ supabase }) {
     setReportLoading(true); setError('');
     const start = reportMode === 'month' ? reportMonth + '-01' : reportYear + '-01-01';
     const endDate = reportMode === 'month'
-      ? new Date(Number(reportMonth.slice(0, 4)), Number(reportMonth.slice(5, 7)), 0).toISOString().slice(0, 10)
+      ? reportMonth + '-' + String(new Date(Number(reportMonth.slice(0, 4)), Number(reportMonth.slice(5, 7)), 0).getDate()).padStart(2, '0')
       : reportYear + '-12-31';
     const { data, error: reportError } = await supabase.from('daily_entries')
       .select('entry_date,direction,description,amount,income_type,payment_method')
