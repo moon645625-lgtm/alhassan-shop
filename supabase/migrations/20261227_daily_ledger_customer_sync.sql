@@ -158,7 +158,14 @@ begin
       raise exception 'المبلغ أكبر من المتبقي على الفاتورة (% جنيه).', v_available;
     end if;
 
-    if tg_op = 'INSERT' or old.payment_id is null then
+    if tg_op = 'INSERT' then
+      insert into public.payments
+        (invoice_id,amount,paid_at,note,daily_income_type,daily_payment_method)
+      values
+        (new.invoice_id,new.amount,new.entry_date,new.description,new.income_type,new.payment_method)
+      returning id into v_payment_id;
+      update public.daily_entries set payment_id=v_payment_id where id=new.id;
+    elsif old.payment_id is null then
       insert into public.payments
         (invoice_id,amount,paid_at,note,daily_income_type,daily_payment_method)
       values
