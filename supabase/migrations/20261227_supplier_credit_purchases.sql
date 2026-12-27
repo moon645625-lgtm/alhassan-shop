@@ -186,7 +186,7 @@ begin
   if v_total<=0 or p_paid<0 or p_paid>v_total then raise exception 'راجع إجمالي الفاتورة والمدفوع الآن.'; end if;
   v_remaining:=v_total-p_paid;
   if v_remaining>0 then
-    if p_frequency not in ('weekly','monthly') or coalesce(p_installment_amount,0)<=0 or p_first_due_date is null then
+    if coalesce(p_frequency,'') not in ('weekly','monthly') or coalesce(p_installment_amount,0)<=0 or p_first_due_date is null then
       raise exception 'أدخل قيمة القسط ودوريته وتاريخ أول قسط.';
     end if;
   end if;
