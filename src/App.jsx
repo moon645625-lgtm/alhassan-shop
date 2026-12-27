@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import CustomersWorkspace from './CustomersWorkspace.jsx';
 import CustomerNotice from './CustomerNotice.jsx';
 import DailyLedger from './DailyLedger.jsx';
+import SuppliersWorkspace from './SuppliersWorkspace.jsx';
 import { createClient } from '@supabase/supabase-js';
-import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet, CalendarDays } from 'lucide-react';
+import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet, CalendarDays, Truck } from 'lucide-react';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const localDate = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); };
 const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 }) : null;
@@ -19,6 +21,10 @@ function InvoiceWorkspace({ mode }) {
   const [partnerId, setPartnerId] = useState('');
   const [department, setDepartment] = useState('أجهزة كهربائية');
   const [paid, setPaid] = useState('0');
+  const [purchaseDate, setPurchaseDate] = useState(localDate);
+  const [purchaseFrequency, setPurchaseFrequency] = useState('weekly');
+  const [purchaseInstallment, setPurchaseInstallment] = useState('1000');
+  const [purchaseFirstDue, setPurchaseFirstDue] = useState('');
   const [invoiceType, setInvoiceType] = useState('cash');
   const [selectedStock, setSelectedStock] = useState('');
   const [quantity, setQuantity] = useState('1');
@@ -91,11 +97,14 @@ function InvoiceWorkspace({ mode }) {
     if (!partnerId) return setProblem(purchase ? 'اختر المورد.' : 'اختر العميل.');
     if (!lines.length) return setProblem('أضف صنفًا واحدًا على الأقل.');
     if (!Number.isFinite(paidNumber) || paidNumber < 0 || paidNumber > total) return setProblem('المبلغ المدفوع غير صحيح أو أكبر من الإجمالي.');
+    if (purchase && total - paidNumber > 0.005) {
+      if (!(Number(purchaseInstallment) > 0) || !purchaseFirstDue) return setProblem('أدخل قيمة القسط وتاريخ أول قسط للمتبقي.');
+    }
     setBusy(true);
     try {
-      const rpcName = purchase ? 'create_purchase_invoice' : 'create_sale_invoice';
+      const rpcName = purchase ? 'create_purchase_invoice_v2' : 'create_sale_invoice';
       const args = purchase
-        ? { p_supplier_id: Number(partnerId), p_paid: paidNumber, p_items: lines.map(x => ({ stock_id: Number(x.stock_id), quantity: x.quantity, buy_price: x.unit_price })) }
+        ? { p_supplier_id: Number(partnerId), p_purchase_date: purchaseDate, p_paid: paidNumber, p_frequency: purchaseFrequency, p_installment_amount: Number(purchaseInstallment || 0), p_first_due_date: purchaseFirstDue || null, p_items: lines.map(x => ({ stock_id: Number(x.stock_id), quantity: x.quantity, buy_price: x.unit_price })) }
         : { p_customer_id: Number(partnerId), p_department: department, p_paid: paidNumber, p_items: lines.map(x => ({ stock_id: Number(x.stock_id), quantity: x.quantity, price: x.unit_price })) };
       const { data, error: rpcError } = await supabase.rpc(rpcName, args);
       if (rpcError) throw rpcError;
@@ -108,7 +117,7 @@ function InvoiceWorkspace({ mode }) {
         }
       }
       setMessage(`تم حفظ الفاتورة بنجاح. رقم الفاتورة: ${result?.invoice_id ?? '—'} | الإجمالي: ${Number(result?.total ?? total).toFixed(2)} | المدفوع: ${paidNumber.toFixed(2)} | المتبقي: ${Number(result?.remaining ?? total-paidNumber).toFixed(2)} جنيه`);
-      setLines([]); setPaid('0'); setPartnerId(''); setInvoiceType('cash');
+      setLines([]); setPaid('0'); setPartnerId(''); setInvoiceType('cash'); setPurchaseDate(localDate()); setPurchaseInstallment('1000'); setPurchaseFirstDue('');
       await loadData();
     } catch (err) {
       setProblem(err?.message || 'تعذر حفظ الفاتورة. راجع البيانات وحاول مرة أخرى.');
@@ -123,6 +132,7 @@ function InvoiceWorkspace({ mode }) {
         {partners.map(p=><option key={p.id} value={p.id}>{p.name}{p.phone ? ' - '+p.phone : ''}</option>)}
       </select></label>
       {!purchase && <label>نوع الفاتورة<select value={invoiceType} onChange={e=>setInvoiceType(e.target.value)}><option value="cash">كاش</option><option value="installment">تقسيط / مقدم</option></select></label>}
+      {purchase && <label>تاريخ الفاتورة<input type="date" value={purchaseDate} onChange={e=>setPurchaseDate(e.target.value)}/></label>}
       {!purchase && <label>القسم<select value={department} onChange={e=>setDepartment(e.target.value)}>
         <option>أجهزة كهربائية</option><option>أدوات منزلية</option><option>مفروشات</option>
       </select></label>}
@@ -147,6 +157,7 @@ function InvoiceWorkspace({ mode }) {
       {lines.length ? lines.map((line,i)=><div className="data-row" key={i}><div><b>{line.product_name}</b><small>{line.quantity} × {line.unit_price.toFixed(2)} = {(line.quantity*line.unit_price).toFixed(2)} جنيه</small></div><button className="refresh-button" onClick={()=>setLines(old=>old.filter((_,n)=>n!==i))}>حذف</button></div>) : <p className="muted">لم تتم إضافة أصناف بعد.</p>}
     </div>
     <div className="invoice-summary"><div><span>الإجمالي</span><strong>{total.toFixed(2)} جنيه</strong></div>{purchase || invoiceType === 'installment' ? <label>المدفوع الآن<input type="number" min="0" max={total} step="0.01" value={paid} onChange={e=>setPaid(e.target.value)}/></label> : <div><span>المدفوع الآن (كاش)</span><strong>{total.toFixed(2)} جنيه</strong></div>}<div><span>المتبقي</span><strong>{Math.max(0,total-(Number.isFinite(paidNumber)?paidNumber:0)).toFixed(2)} جنيه</strong></div></div>
+    {purchase && total - paidNumber > 0.005 && <div className="supplier-credit-fields"><h3>تقسيط المتبقي على المورد</h3><label>قيمة القسط<input type="number" min="0.01" step="0.01" value={purchaseInstallment} onChange={e=>setPurchaseInstallment(e.target.value)}/></label><label>دورية القسط<select value={purchaseFrequency} onChange={e=>setPurchaseFrequency(e.target.value)}><option value="weekly">أسبوعي</option><option value="monthly">شهري</option></select></label><label>تاريخ أول قسط<input type="date" value={purchaseFirstDue} onChange={e=>setPurchaseFirstDue(e.target.value)}/></label><small>عدد الأقساط المتوقع: {Number(purchaseInstallment)>0?Math.ceil((total-paidNumber)/Number(purchaseInstallment)):0} قسط، وآخر قسط يتعدل تلقائيًا بالمبلغ المتبقي.</small></div>}
     {problem && <div className="error">{problem}</div>}{message && <div className="success">{message}</div>}
     <button className="primary save-invoice-button" type="button" disabled={busy || !lines.length} onClick={saveInvoice}>{busy ? 'جارٍ حفظ الفاتورة...' : 'حفظ الفاتورة'}</button>
     <small>الكمية حاليًا أعداد صحيحة حسب نوع stock.qty.</small>
@@ -625,7 +636,7 @@ export default function App() {
     {!showStaffSignup && <small>تسجيل الشريك يتطلب كود دعوة صالحًا من المدير.</small>}
   </form></main>;
 
-  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
+  const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'suppliers',label:'الموردين',icon:Truck},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
   return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<><div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>المبيعات اليومية</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':dashboard.salesCount+' عملية · افتح تقرير اليوم'}</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>فتح إدارة العملاء</small></button>
@@ -640,5 +651,5 @@ export default function App() {
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
-  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='inventory' ? <InventoryWorkspace/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} initialReportDate={dashboardToday} initialReportMode="day" initialCustomerId={overdueCustomerId}/> : section==='overdue' ? <OverdueWorkspace supabase={supabase} onOpenCustomer={id=>{setOverdueCustomerId(id);setSection('customers');}}/> : section==='daily' ? <DailyLedger supabase={supabase}/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
+  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='suppliers' ? <SuppliersWorkspace supabase={supabase}/> : section==='inventory' ? <InventoryWorkspace/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} initialReportDate={dashboardToday} initialReportMode="day" initialCustomerId={overdueCustomerId}/> : section==='overdue' ? <OverdueWorkspace supabase={supabase} onOpenCustomer={id=>{setOverdueCustomerId(id);setSection('customers');}}/> : section==='daily' ? <DailyLedger supabase={supabase}/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
 }
