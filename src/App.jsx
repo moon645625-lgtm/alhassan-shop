@@ -458,14 +458,26 @@ export default function App() {
 
     async function initialize() {
       try {
-        const [{ data: sessionData, error: sessionError }, { data: setupData, error: setupError }] = await Promise.all([
+        // Restore an existing signed-in session first. Do not block returning users
+        // on the first-admin setup RPC, which is only needed when no session exists.
+        const { data: sessionData, error: sessionError } = await Promise.race([
           supabase.auth.getSession(),
-          supabase.rpc('alhassan_setup_required')
+          new Promise((_, reject) => setTimeout(() => reject(new Error('AUTH_CHECK_TIMEOUT')), 12000))
         ]);
         if (!mounted) return;
         if (sessionError) throw sessionError;
+        const currentSession = sessionData?.session ?? null;
+        setSession(currentSession);
+        if (currentSession) {
+          setSetupRequired(false);
+          return;
+        }
+        const { data: setupData, error: setupError } = await Promise.race([
+          supabase.rpc('alhassan_setup_required'),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('SETUP_CHECK_TIMEOUT')), 12000))
+        ]);
+        if (!mounted) return;
         if (setupError) throw setupError;
-        setSession(sessionData?.session ?? null);
         setSetupRequired(setupData === true);
       } catch (err) {
         if (mounted) {
