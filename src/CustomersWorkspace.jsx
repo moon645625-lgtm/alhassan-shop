@@ -127,6 +127,38 @@ async function saveCustomer(e){
  if(error)return E(error.message);
  F({name:'',phone:'',address:'',national_id:''});SETCountry('');SETNewCountry('');SETCountryMode('existing');SCF(false);N('تمت إضافة العميل.');await load();
 }
+async function deleteCustomer(){
+ if(!selectedCustomer||!selected)return;
+ const customerName=selected.c.name||'العميل بدون اسم';
+ if(!window.confirm('تأكيد حذف العميل «'+customerName+'» نهائيًا؟\\nلن يتم الحذف إلا إذا لم تكن له أي عمليات أو أقساط أو دفعات أو حركات مالية.'))return;
+ B(true);E('');N('');
+ try{
+  const invoiceRows=await supabase.from('invoices').select('id').eq('customer_id',selectedCustomer);
+  if(invoiceRows.error)throw invoiceRows.error;
+  const saleRows=await supabase.from('sale_invoices').select('id').eq('customer_id',selectedCustomer);
+  if(saleRows.error)throw saleRows.error;
+  const invoiceIds=(invoiceRows.data||[]).map(x=>x.id);
+  const checks=[
+   ['installments','أقساط',invoiceIds.length?supabase.from('installments').select('id',{count:'exact',head:true}).in('invoice_id',invoiceIds):Promise.resolve({count:0,error:null})],
+   ['payments','دفعات',invoiceIds.length?supabase.from('payments').select('id',{count:'exact',head:true}).in('invoice_id',invoiceIds):Promise.resolve({count:0,error:null})],
+   ['daily_entries','حركات في اليومية',supabase.from('daily_entries').select('id',{count:'exact',head:true}).eq('customer_id',selectedCustomer)],
+   ['customer_notices','إنذارات مسجلة',supabase.from('customer_notices').select('id',{count:'exact',head:true}).eq('customer_id',selectedCustomer)]
+  ];
+  const results=await Promise.all(checks.map(x=>x[2]));
+  for(let i=0;i<results.length;i++)if(results[i].error)throw results[i].error;
+  const reasons=[];
+  if(invoiceRows.data?.length)reasons.push(invoiceRows.data.length+' عملية تقسيط');
+  if(saleRows.data?.length)reasons.push(saleRows.data.length+' فاتورة بيع');
+  results.forEach((r,i)=>{if(Number(r.count||0)>0)reasons.push(Number(r.count)+' '+checks[i][1]);});
+  if(reasons.length)throw new Error('لا يمكن حذف العميل «'+customerName+'» لأن له بيانات مرتبطة: '+reasons.join('، ')+'. لم يتم حذف أي بيانات.');
+  const{error}=await supabase.from('customers').delete().eq('id',selectedCustomer);
+  if(error)throw error;
+  SC(null);OI(null);DII(null);DT('invoices');IFL('all');
+  N('تم حذف العميل «'+customerName+'» نهائيًا؛ لم تكن له أي عمليات أو بيانات مالية.');
+  await load();
+ }catch(err){E(err.message||'تعذر حذف العميل. لم يتم حذف أي بيانات.');}
+ finally{B(false)}
+}
 async function updateCustomer(e){
  e.preventDefault();E('');N('');
  if(!selectedCustomer||!customer.name.trim())return E('اكتب اسم العميل.');
@@ -354,7 +386,7 @@ return <section className="empty-panel customers-workspace" dir="rtl">
   <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'8px 0 16px'}}><button className="refresh-button" onClick={()=>{SC(null);OI(null);DII(null);DT('invoices');IFL('all');WT('customers');E('');N('')}}>← العودة لقائمة العملاء</button><span style={mutedStyle}>ملف العميل</span></div>
   <div style={{...cardStyle,display:'flex',justifyContent:'space-between',alignItems:'center',gap:16,flexWrap:'wrap',marginBottom:14}}>
    <div><h2 style={{margin:'0 0 7px',fontSize:22}}>{selected.c.name}</h2><div style={{color:'#475569',direction:'ltr',textAlign:'right'}}>{selected.c.phone||'لا يوجد رقم هاتف'}</div>{selected.c.address&&<div style={{...mutedStyle,marginTop:6}}>{selected.c.address}</div>}</div>
-   <div style={{display:'flex',gap:9,flexWrap:'wrap'}}><CustomerNotice supabase={supabase} customer={selected.c} rows={selected.inv.map(iv=>({invoiceId:iv.id,overdue:selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)&&p.outstanding>0.005&&p.due_date<today()).reduce((sum,p)=>sum+Number(p.outstanding||0),0),remaining:invoiceRemaining(iv,payments)}))} onChanged={()=>loadCustomerNotices(selected.c.id)}/><button type="button" className="refresh-button" onClick={()=>{(()=>{const parts=splitAddressCountry(selected.c.address);F({name:selected.c.name||'',phone:selected.c.phone||'',address:parts.detail,national_id:selected.c.national_id||''});SETCountry(parts.country);SETNewCountry('');SETCountryMode('existing');SCF(v=>!v);})();E('');N('')}}>تعديل البيانات</button>{selected.c.phone&&<><a href={'tel:'+selected.c.phone} style={{...primaryStyle,textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>☎ اتصال</a><a href={'https://wa.me/'+selected.c.phone.replace(/\D/g,'')} target="_blank" rel="noreferrer" style={{...primaryStyle,background:'#15803d',textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>واتساب</a></>}</div>
+   <div style={{display:'flex',gap:9,flexWrap:'wrap'}}><CustomerNotice supabase={supabase} customer={selected.c} rows={selected.inv.map(iv=>({invoiceId:iv.id,overdue:selected.ps.filter(p=>String(p.invoice_id)===String(iv.id)&&p.outstanding>0.005&&p.due_date<today()).reduce((sum,p)=>sum+Number(p.outstanding||0),0),remaining:invoiceRemaining(iv,payments)}))} onChanged={()=>loadCustomerNotices(selected.c.id)}/><button type="button" className="refresh-button" onClick={()=>{(()=>{const parts=splitAddressCountry(selected.c.address);F({name:selected.c.name||'',phone:selected.c.phone||'',address:parts.detail,national_id:selected.c.national_id||''});SETCountry(parts.country);SETNewCountry('');SETCountryMode('existing');SCF(v=>!v);})();E('');N('')}}>تعديل البيانات</button><button type="button" className="refresh-button" disabled={busy} onClick={deleteCustomer} style={{color:'#b91c1c',borderColor:'#fecaca'}}>حذف العميل</button>{selected.c.phone&&<><a href={'tel:'+selected.c.phone} style={{...primaryStyle,textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>☎ اتصال</a><a href={'https://wa.me/'+selected.c.phone.replace(/\D/g,'')} target="_blank" rel="noreferrer" style={{...primaryStyle,background:'#15803d',textDecoration:'none',display:'inline-flex',alignItems:'center',gap:7}}>واتساب</a></>}</div>
   </div>
   {showCustomer&&<form className="inventory-option-panel" onSubmit={updateCustomer}><h3>تعديل بيانات العميل</h3><div className="inventory-form-grid"><label>اسم العميل<input required value={customer.name} onChange={e=>F(v=>({...v,name:e.target.value}))}/></label><label>رقم التليفون<input type="tel" value={customer.phone} onChange={e=>F(v=>({...v,phone:e.target.value}))}/></label><label>العنوان بالتفصيل<input value={customer.address} onChange={e=>F(v=>({...v,address:e.target.value}))}/></label><label>البلد<select value={countryMode==='new'?'__new__':country} onChange={e=>{if(e.target.value==='__new__'){SETCountryMode('new');SETCountry('');}else{SETCountryMode('existing');SETCountry(e.target.value);SETNewCountry('');}}}><option value="">اختر البلد</option>{savedCountries.map(v=><option key={v} value={v}>{v}</option>)}<option value="__new__">بلد جديدة</option></select>{countryMode==='new'&&<input style={{marginTop:7}} value={newCountry} onChange={e=>SETNewCountry(e.target.value)} placeholder="اكتب اسم البلد الجديدة"/>}</label><label>الرقم القومي<input inputMode="numeric" maxLength="14" value={customer.national_id} onChange={e=>F(v=>({...v,national_id:e.target.value}))}/></label></div><div style={{display:'flex',gap:8}}><button className="primary" disabled={busy}>حفظ التعديلات</button><button type="button" className="refresh-button" onClick={()=>SCF(false)}>إلغاء</button></div></form>}<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(145px,1fr))',gap:10,marginBottom:14}}>
    <div style={statBox}><div style={mutedStyle}>الإجمالي</div><strong style={{display:'block',fontSize:22,marginTop:8}}>{fmt(selected.total)} ج</strong></div>
