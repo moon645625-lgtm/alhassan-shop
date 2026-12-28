@@ -49,6 +49,7 @@ const invoiceTotal=products.reduce((sum,x)=>sum+Number(x.price||0),0);
 const remainingAfterDown=Math.max(0,invoiceTotal-Number(plan.down||0));
 const[history,H]=useState([{amount:'',date:today()}]);
 const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'4',reduction:'0'});
+useEffect(()=>{const months=Number(plan.months||0);const priorPayments=oldOperation?0:history.reduce((sum,x)=>sum+Number(x.amount||0),0);const amount=Number(Math.max(0,remainingAfterDown-priorPayments).toFixed(2));const monthly=months>0&&amount>0?Number((amount/months).toFixed(2)).toString():'';P(v=>v.monthly===monthly?v:{...v,monthly});},[invoiceTotal,plan.down,plan.months,history,oldOperation]);
 const[importPreview,IP]=useState(null),[importFile,IF]=useState(null),[importBusy,IB]=useState(false);
 const[reportDate,RD]=useState(initialReportDate||today()),[reportMode,RM]=useState(initialReportMode||'day');
 const[collectionFilter,CF]=useState('all'),[workspaceTab,WT]=useState('customers'),[detailTab,DT]=useState('invoices'),[detailInvoiceId,DII]=useState(null),[installmentFilter,IFL]=useState('all');const[pageSize, setPageSize]=useState(20),[customerPage,setCustomerPage]=useState(1);const[editingAdjustmentId,EAI]=useState(null),[adjustmentDraft,AD]=useState('0');const[newPayment,NP]=useState({amount:'',paid_at:today(),note:'',payment_method:'كاش'});const[editingPaymentId,EP]=useState(null);
