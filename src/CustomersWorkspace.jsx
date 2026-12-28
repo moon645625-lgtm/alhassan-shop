@@ -80,8 +80,9 @@ async function load(){
   supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id'),
   supabase.from('payments').select('id,invoice_id,amount,paid_at,note,legacy_installment_id,created_at').order('paid_at')
  ]);
- if(a.error||b.error||c.error||d.error||e.error){E(a.error?.message||b.error?.message||c.error?.message||d.error?.message||e.error?.message);return}
+ if(a.error||b.error||c.error||d.error||e.error){const message=a.error?.message||b.error?.message||c.error?.message||d.error?.message||e.error?.message;E(message);return {ok:false,error:message}}
  C(a.data||[]);I((b.data||[]).map(iv=>({...iv,adjustment:Number(iv.adjustment||0)})));S(c.data||[]);II(d.data||[]);PAY(e.data||[]);
+ return {ok:true};
 }
 useEffect(()=>{load()},[]);
 async function loadCustomerNotices(customerId){if(!customerId){CN([]);return;}const {data,error}=await supabase.from('customer_notices').select('id,customer_id,invoice_ids,notice_date,amount,sent_date,tracking_number,created_at').eq('customer_id',customerId).order('notice_date',{ascending:false}).order('id',{ascending:false});if(error){E('تعذر تحميل سجل الإنذارات: '+error.message);return;}CN(data||[]);}
@@ -169,8 +170,9 @@ async function savePlan(e){
     const count=Math.min(months,Math.ceil(left/monthly));
     for(let n=1;n<=count&&left>0;n++){const amt=n===count?left:Number(Math.min(monthly,left).toFixed(2));schedule.push({invoice_id:iv.id,n,amt,due_date:anchoredMonth(purchaseDate,n),done:false});left=Number((left-amt).toFixed(2))}
   }
-  if(schedule.length){const{error}=await supabase.from('installments').insert(schedule);if(error)throw error}
-  const openingPayments=oldOperation?legacySchedule.filter(x=>x.done).map(x=>({invoice_id:iv.id,amount:Number(x.amt),paid_at:x.due_date,note:'قسط مدفوع سابقًا عند تسجيل العملية القديمة'})):old.map(x=>({invoice_id:iv.id,amount:Number(x.amt),paid_at:x.date,note:'دفعة قديمة عند تسجيل العملية'}));
+  let createdInstallments=[];
+  if(schedule.length){const{data:created,error}=await supabase.from('installments').insert(schedule).select('id,n,due_date');if(error)throw error;createdInstallments=created||[]}
+  const openingPayments=oldOperation?legacySchedule.filter(x=>x.done).map(x=>{const installment=createdInstallments.find(row=>Number(row.n)===Number(x.n));if(!installment)throw new Error('تعذر ربط الدفعة القديمة بالقسط رقم '+x.n+'.');return{invoice_id:iv.id,legacy_installment_id:installment.id,amount:Number(x.amt),paid_at:x.due_date,note:'قسط مدفوع سابقًا عند تسجيل العملية القديمة'}}):old.map(x=>({invoice_id:iv.id,amount:Number(x.amt),paid_at:x.date,note:'دفعة قديمة عند تسجيل العملية'}));
   if(openingPayments.length){const{error}=await supabase.from('payments').insert(openingPayments);if(error)throw error}
   if(!oldOperation&&down>0){const{error:cashError}=await supabase.from('cash').insert({description:'مقدم فاتورة تقسيط رقم '+iv.id,amt:Number(down.toFixed(2)),dir:1});if(cashError)throw new Error('تم حفظ التقسيط لكن تعذر تسجيل المقدم في الخزينة: '+cashError.message)}
   P({customer_id:'',down:'0',months:'12',monthly:''});PR([{name:'',price:''}]);H([{amount:'',date:today()}]);LG({purchase_date:today(),paid_count:'4',reduction:'0'});OO(false);SP(false);N(oldOperation?'تم حفظ العملية القديمة وجدول جميع الأقساط وتحديد الأقساط المدفوعة سابقًا.':'تم حفظ التقسيط وبنود الفاتورة والأقساط.');await load();
@@ -264,19 +266,25 @@ async function updatePayment(payment,iv){
  if(!paidAt)return E('اختر تاريخ الدفعة.');
  E('');N('');B(true);
  try{
-  const{data:updatedPayment,error}=await supabase.from('payments').update({amount:Number(amount.toFixed(2)),paid_at:paidAt,note:note||null}).eq('id',payment.id).select('id,legacy_installment_id').maybeSingle();
-  if(error)throw error;
-  if(!updatedPayment)throw new Error('لم يتم العثور على الدفعة أو لا تملك صلاحية تعديلها.');
-  // العملية القديمة قد تربط الدفعة مباشرة بقسط مدفوع؛ حدّث تاريخ السداد فقط
-  // دون تغيير done أو مبلغ القسط أو ترتيب/توزيع الأقساط.
-  if(updatedPayment.legacy_installment_id){
-   const{error:installmentError}=await supabase.from('installments').update({paid_at:paidAt}).eq('id',updatedPayment.legacy_installment_id);
-   if(installmentError)throw new Error('تم حفظ الدفعة، لكن تعذر تحديث تاريخ السداد الفعلي للقسط: '+installmentError.message);
+  const{data:result,error}=await supabase.rpc('update_customer_payment_and_daily',{
+   p_payment_id:payment.id,
+   p_amount:Number(amount.toFixed(2)),
+   p_paid_at:paidAt,
+   p_note:note||null
+  });
+  if(error){
+   const detail=[error.message,error.details,error.hint,error.code?'رمز الخطأ: '+error.code:null].filter(Boolean).join(' | ');
+   throw new Error(detail||'رفضت قاعدة البيانات حفظ تعديل الدفعة دون إرجاع تفاصيل.');
   }
+  if(!result||result.ok!==true)throw new Error(result?.message||'لم تؤكد قاعدة البيانات حفظ الدفعة.');
+  const refreshed=await load();
+  if(!refreshed?.ok)throw new Error('قاعدة البيانات أكدت الحفظ، لكن تعذر تحديث البيانات المعروضة بعد الحفظ: '+(refreshed?.error||'خطأ غير معروف')+'. لم يُغلق نموذج التعديل.');
   EP(null);NP({amount:'',paid_at:today(),note:'',payment_method:'كاش'});
-  N('تم تعديل مبلغ وتاريخ الدفعة، وتحديث تاريخ السداد الفعلي واليومية ورصيد الفاتورة تلقائيًا.');
-  await load();
- }catch(e){E(e.message||'تعذر تعديل الدفعة.')}finally{B(false)}
+  N('تم حفظ الدفعة وتاريخها، وتحديث القسط وحركة اليومية المرتبطة دون إنشاء حركة جديدة.');
+ }catch(e){
+  const message=e?.message||e?.details||'تعذر تعديل الدفعة لسبب غير معروف.';
+  E('فشل حفظ التعديل: '+message);
+ }finally{B(false)}
 }
 async function deletePayment(payment,iv){
  if(!window.confirm('تأكيد حذف الدفعة بقيمة '+fmt(payment.amount)+' جنيه؟ سيتم إعادة حساب رصيد الفاتورة والأقساط.'))return;
