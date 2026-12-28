@@ -48,7 +48,7 @@ const[products,PR]=useState([{name:'',price:''}]);
 const invoiceTotal=products.reduce((sum,x)=>sum+Number(x.price||0),0);
 const remainingAfterDown=Math.max(0,invoiceTotal-Number(plan.down||0));
 const[history,H]=useState([{amount:'',date:today()}]);
-const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'4',reduction:'0'});
+const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'0',reduction:'0'});
 useEffect(()=>{const months=Number(plan.months||0);const priorPayments=oldOperation?0:history.reduce((sum,x)=>sum+Number(x.amount||0),0);const amount=Number(Math.max(0,remainingAfterDown-priorPayments).toFixed(2));const monthly=months>0&&amount>0?Number((amount/months).toFixed(2)).toString():'';P(v=>v.monthly===monthly?v:{...v,monthly});},[invoiceTotal,plan.down,plan.months,history,oldOperation]);
 const[importPreview,IP]=useState(null),[importFile,IF]=useState(null),[importBusy,IB]=useState(false);
 const[reportDate,RD]=useState(initialReportDate||today()),[reportMode,RM]=useState(initialReportMode||'day');
@@ -214,7 +214,7 @@ async function savePlan(e){
   const openingPayments=oldOperation?legacySchedule.filter(x=>x.done).map(x=>{const installment=createdInstallments.find(row=>Number(row.n)===Number(x.n));if(!installment)throw new Error('تعذر ربط الدفعة القديمة بالقسط رقم '+x.n+'.');return{invoice_id:iv.id,legacy_installment_id:installment.id,amount:Number(x.amt),paid_at:x.due_date,note:'قسط مدفوع سابقًا عند تسجيل العملية القديمة'}}):old.map(x=>({invoice_id:iv.id,amount:Number(x.amt),paid_at:x.date,note:'دفعة قديمة عند تسجيل العملية'}));
   if(openingPayments.length){const{error}=await supabase.from('payments').insert(openingPayments);if(error)throw error}
   if(!oldOperation&&down>0){const{error:cashError}=await supabase.from('cash').insert({description:'مقدم فاتورة تقسيط رقم '+iv.id,amt:Number(down.toFixed(2)),dir:1});if(cashError)throw new Error('تم حفظ التقسيط لكن تعذر تسجيل المقدم في الخزينة: '+cashError.message)}
-  P({customer_id:'',down:'0',months:'12',monthly:''});SETCustomerPickerSearch('');PR([{name:'',price:''}]);H([{amount:'',date:today()}]);LG({purchase_date:today(),paid_count:'4',reduction:'0'});OO(false);SP(false);N(oldOperation?'تم حفظ العملية القديمة وجدول جميع الأقساط وتحديد الأقساط المدفوعة سابقًا.':'تم حفظ التقسيط وبنود الفاتورة والأقساط.');await load();
+  P({customer_id:'',down:'0',months:'12',monthly:''});SETCustomerPickerSearch('');PR([{name:'',price:''}]);H([{amount:'',date:today()}]);LG({purchase_date:today(),paid_count:'0',reduction:'0'});OO(false);SP(false);N(oldOperation?'تم حفظ العملية القديمة وجدول جميع الأقساط وتحديد الأقساط المدفوعة سابقًا.':'تم حفظ التقسيط وبنود الفاتورة والأقساط.');await load();
  }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
 }
 async function deleteInvoice(iv){
