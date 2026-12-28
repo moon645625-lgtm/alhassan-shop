@@ -264,8 +264,15 @@ async function updatePayment(payment,iv){
  if(!paidAt)return E('اختر تاريخ الدفعة.');
  E('');N('');B(true);
  try{
-  const{error}=await supabase.from('payments').update({amount:Number(amount.toFixed(2)),paid_at:paidAt,note:note||null}).eq('id',payment.id);
+  const{data:updatedPayment,error}=await supabase.from('payments').update({amount:Number(amount.toFixed(2)),paid_at:paidAt,note:note||null}).eq('id',payment.id).select('id,legacy_installment_id').maybeSingle();
   if(error)throw error;
+  if(!updatedPayment)throw new Error('لم يتم العثور على الدفعة أو لا تملك صلاحية تعديلها.');
+  // العملية القديمة قد تربط الدفعة مباشرة بقسط مدفوع؛ حدّث تاريخ السداد فقط
+  // دون تغيير done أو مبلغ القسط أو ترتيب/توزيع الأقساط.
+  if(updatedPayment.legacy_installment_id){
+   const{error:installmentError}=await supabase.from('installments').update({paid_at:paidAt}).eq('id',updatedPayment.legacy_installment_id);
+   if(installmentError)throw new Error('تم حفظ الدفعة، لكن تعذر تحديث تاريخ السداد الفعلي للقسط: '+installmentError.message);
+  }
   EP(null);NP({amount:'',paid_at:today(),note:'',payment_method:'كاش'});
   N('تم تعديل مبلغ وتاريخ الدفعة، وتحديث تاريخ السداد الفعلي واليومية ورصيد الفاتورة تلقائيًا.');
   await load();
