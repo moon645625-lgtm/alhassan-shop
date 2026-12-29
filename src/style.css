@@ -449,3 +449,6 @@
 .backup-reminder{margin:0 0 16px;padding:13px 16px;border:1px solid #e7b75a;border-radius:10px;background:#fff7df;color:#80520a;font-weight:800}
 .backup-panel{display:grid;gap:12px}
 .backup-panel>small{display:block;line-height:1.7}
+
+
+.pwa-install-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px;padding:13px 16px;border:1px solid #b8c7e4;border-radius:12px;background:#f3f6fc;color:#172554}.pwa-install-banner>div{display:grid;gap:5px}.pwa-install-banner small{line-height:1.65;color:#475569}.pwa-install-banner button{flex-shrink:0}@media(max-width:600px){.pwa-install-banner{align-items:stretch;flex-direction:column}.pwa-install-banner button{width:100%}}
