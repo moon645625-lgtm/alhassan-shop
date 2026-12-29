@@ -444,3 +444,8 @@
 .customer-picker-option small{color:#64748b;white-space:nowrap}
 .customer-picker-selected{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px;background:#f0fdf4;border-radius:8px;color:#166534}
 .customer-live-picker>label{display:grid;gap:6px;font-weight:700}
+
+/* Full backup reminder and settings panel */
+.backup-reminder{margin:0 0 16px;padding:13px 16px;border:1px solid #e7b75a;border-radius:10px;background:#fff7df;color:#80520a;font-weight:800}
+.backup-panel{display:grid;gap:12px}
+.backup-panel>small{display:block;line-height:1.7}
