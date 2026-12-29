@@ -49,6 +49,15 @@ jobs:
           npx cap add android
           npx @capacitor/assets generate --android --iconBackgroundColor "#172554" --iconBackgroundColorDark "#172554" --splashBackgroundColor "#f4f6fa"
           npx cap sync android
+          python3 - <<'PY'
+          import os, re
+          path = 'android/app/build.gradle'
+          content = open(path, encoding='utf-8').read()
+          run = int(os.environ['GITHUB_RUN_NUMBER'])
+          content = re.sub(r'versionCode\\s+\\d+', f'versionCode {run}', content, count=1)
+          content = re.sub(r'versionName\\s+"[^"]+"', f'versionName "1.0.{run}"', content, count=1)
+          open(path, 'w', encoding='utf-8').write(content)
+          PY
 
       - name: Prepare persistent release signing key
         id: signing
