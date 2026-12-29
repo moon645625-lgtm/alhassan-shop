@@ -1,0 +1,11 @@
+{
+  "appId": "com.alhassan.shop",
+  "appName": "الحسن",
+  "webDir": "dist",
+  "backgroundColor": "#f4f6fa",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}
