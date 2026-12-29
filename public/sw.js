@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alhassan-pwa-v1';
+const CACHE_NAME = 'alhassan-pwa-v2';
 const APP_SHELL = ['/'];
 
 self.addEventListener('install', (event) => {
