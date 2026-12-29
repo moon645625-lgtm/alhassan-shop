@@ -35,7 +35,7 @@ if (Capacitor.isNativePlatform()) {
   StatusBar.hide().catch((error) => console.warn('تعذر إخفاء شريط الحالة:', error));
 }
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && !Capacitor.isNativePlatform()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((error) => {
       console.error('تعذر تسجيل Service Worker:', error);
