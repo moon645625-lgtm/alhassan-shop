@@ -66,9 +66,9 @@ jobs:
             echo "generated=false" >> "$GITHUB_OUTPUT"
           else
             STORE_PASSWORD="$(openssl rand -hex 24)"
-            KEY_PASSWORD="$(openssl rand -hex 24)"
+            KEY_PASSWORD="$STORE_PASSWORD"
             KEY_ALIAS="alhassan"
-            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -dname "CN=Alhassan Android App, O=Alhassan, C=KW" -keyalg RSA -keysize 2048 -validity 10000
+            keytool -genkeypair -v -storetype JKS -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -dname "CN=Alhassan Android App, O=Alhassan, C=KW" -keyalg RSA -keysize 2048 -validity 10000
             mkdir -p signing-material
             cp "$KEYSTORE_PATH" signing-material/alhassan-release.jks
             {
