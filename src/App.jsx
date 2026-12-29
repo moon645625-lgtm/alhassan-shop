@@ -447,6 +447,12 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOverview, setAdminOverview] = useState({ employees: [], invitations: [] });
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
+  const BACKUP_STORAGE_KEY = 'alhassan_last_full_backup_at';
+  const [lastFullBackupAt, setLastFullBackupAt] = useState(() => { try { return localStorage.getItem(BACKUP_STORAGE_KEY) || ''; } catch { return ''; } });
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupError, setBackupError] = useState('');
+  const [backupNotice, setBackupNotice] = useState('');
+  const backupIsDue = !lastFullBackupAt || (Date.now() - new Date(lastFullBackupAt).getTime()) >= 30 * 24 * 60 * 60 * 1000;
   const [dashboard,setDashboard]=useState({sales:0,salesCount:0,customers:0,dueCount:0,dueAmount:0,overdueCount:0,overdueAmount:0,stock:0,loading:true,error:''});
   const dashboardToday=(()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)})();
   useEffect(()=>{let active=true;if(!session?.user)return;async function loadDashboard(){const [salesRes,customerRes,instRes,paymentsRes,stockRes]=await Promise.all([supabase.from('invoices').select('id,price,down,sale_date'),supabase.from('customers').select('id',{count:'exact',head:true}),supabase.from('installments').select('invoice_id,n,amt,due_date'),supabase.from('payments').select('invoice_id,amount'),supabase.from('stock').select('id',{count:'exact',head:true})]);const error=salesRes.error||customerRes.error||instRes.error||paymentsRes.error||stockRes.error;if(!active)return;if(error){setDashboard(v=>({...v,loading:false,error:error.message}));return}const sales=(salesRes.data||[]).filter(x=>x.sale_date===dashboardToday);const paidByInvoice=new Map();for(const payment of paymentsRes.data||[]){const key=String(payment.invoice_id);paidByInvoice.set(key,(paidByInvoice.get(key)||0)+Number(payment.amount||0));}const schedulesByInvoice=new Map();for(const installment of instRes.data||[]){if(Number(installment.n)<=0)continue;const key=String(installment.invoice_id);if(!schedulesByInvoice.has(key))schedulesByInvoice.set(key,[]);schedulesByInvoice.get(key).push(installment);}const outstandingRows=[];for(const [invoiceId,rows] of schedulesByInvoice){let credit=paidByInvoice.get(invoiceId)||0;rows.sort((a,b)=>Number(a.n)-Number(b.n));for(const installment of rows){const amount=Number(installment.amt||0);const paid=Math.min(amount,Math.max(0,credit));credit=Math.max(0,credit-paid);const outstanding=Math.max(0,amount-paid);if(outstanding>0.005)outstandingRows.push({...installment,outstanding});}}const due=outstandingRows.filter(x=>x.due_date===dashboardToday);const overdue=outstandingRows.filter(x=>x.due_date<dashboardToday);setDashboard({sales:sales.reduce((n,x)=>n+Number(x.price||0),0),salesCount:sales.length,customers:customerRes.count||0,dueCount:due.length,dueAmount:due.reduce((n,x)=>n+Number(x.outstanding||0),0),overdueCount:overdue.length,overdueAmount:overdue.reduce((n,x)=>n+Number(x.outstanding||0),0),stock:stockRes.count||0,loading:false,error:''})}loadDashboard();return()=>{active=false}},[session?.user?.id,dashboardToday]);
@@ -583,6 +589,36 @@ export default function App() {
     setAdminOverviewLoading(false);
   }
 
+  async function downloadFullBackup() {
+    if (backupBusy) return;
+    setBackupBusy(true); setBackupError(''); setBackupNotice('');
+    const backupTables = ['customers','invoices','invoice_items','installments','payments','stock','inventory_options','cash','suppliers','purchase_invoices','purchase_items','supplier_payments','supplier_installments','sale_invoices','sale_items','daily_entries','daily_closings','profiles'];
+    try {
+      const tables = {};
+      const exportedAt = new Date().toISOString();
+      for (const table of backupTables) {
+        const rows = []; const pageSize = 1000; let offset = 0;
+        while (true) {
+          const { data, error: readError } = await supabase.from(table).select('*').order('id', { ascending: true }).range(offset, offset + pageSize - 1);
+          if (readError) throw new Error('تعذر تصدير جدول ' + table + ': ' + readError.message);
+          const page = data || []; rows.push(...page);
+          if (page.length < pageSize) break;
+          offset += pageSize;
+        }
+        tables[table] = rows;
+      }
+      const payload = { format:'alhassan-full-backup', format_version:1, exported_at:exportedAt, exported_by:session?.user?.email||null, database:'Supabase public application data', tables };
+      const blob = new Blob([JSON.stringify(payload,null,2)], {type:'application/json;charset=utf-8'});
+      const objectUrl = URL.createObjectURL(blob); const link = document.createElement('a');
+      link.href = objectUrl; link.download = 'alhassan-full-backup-' + exportedAt.slice(0,10) + '.json';
+      document.body.appendChild(link); link.click(); link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl),1500);
+      try { localStorage.setItem(BACKUP_STORAGE_KEY,exportedAt); } catch {}
+      setLastFullBackupAt(exportedAt); setBackupNotice('تم تجهيز وتنزيل النسخة الاحتياطية الكاملة بنجاح.');
+    } catch (err) { setBackupError(err?.message || 'تعذر إنشاء النسخة الاحتياطية. لم يتم تحديث تاريخ آخر نسخة.'); }
+    finally { setBackupBusy(false); }
+  }
+
   async function signOut() {
     if (!supabase || signingOut) return;
     setError(''); setSigningOut(true);
@@ -649,12 +685,13 @@ export default function App() {
   </form></main>;
 
   const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'suppliers',label:'الموردين',icon:Truck},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
-  return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<><div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
+  return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<>{backupIsDue && <div className="backup-reminder">لسه منزلتش نسخة احتياطية الشهر ده</div>}<div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>المبيعات اليومية</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':dashboard.salesCount+' عملية · افتح تقرير اليوم'}</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>فتح إدارة العملاء</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>الأقساط المستحقة</span><strong>{dashboard.loading?'…':(dashboard.dueCount+dashboard.overdueCount).toLocaleString('ar-EG')+' قسط'}</strong><small>اليوم: {dashboard.dueCount} · {dashboard.dueAmount.toLocaleString('ar-EG')} ج | متأخر: {dashboard.overdueCount} · {dashboard.overdueAmount.toLocaleString('ar-EG')} ج</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('inventory')}><span>أصناف المخزون</span><strong>{dashboard.loading?'…':dashboard.stock.toLocaleString('ar-EG')}</strong><small>فتح المخزن</small></button>
 </div>{dashboard.error&&<div className="error">تعذر تحميل ملخص الرئيسية: {dashboard.error}</div>}<div className="notice">لا تظهر صفحات النظام إلا بعد تسجيل الدخول.</div></>:section==='settings' ? <div className="settings-stack">
+      <section className="empty-panel backup-panel"><div className="section-heading"><div><h2>النسخة الاحتياطية</h2><p>تنزيل بيانات النظام كاملة في ملف JSON قابل للاستخدام في الاسترجاع لاحقًا.</p></div></div><p className="muted">{lastFullBackupAt ? 'آخر نسخة تم تجهيزها: ' + new Date(lastFullBackupAt).toLocaleString('ar-EG') : 'لم يتم تسجيل تنزيل نسخة احتياطية على هذا الجهاز حتى الآن.'}</p>{backupError && <div className="error">{backupError}</div>}{backupNotice && <div className="success">{backupNotice}</div>}<button type="button" className="primary" disabled={backupBusy} onClick={downloadFullBackup}>{backupBusy ? 'جارٍ تجهيز النسخة الاحتياطية...' : 'تنزيل نسخة احتياطية كاملة'}</button><small className="muted">تصدير Excel منفصل ولا يؤثر على تنبيه النسخة الاحتياطية. لا تتضمن النسخة كلمات المرور أو أسرار أكواد الدعوة.</small></section>
     {!isAdmin ? <div className="empty-panel"><h2>الإعدادات</h2><p>إدارة الشركاء والدعوات متاحة لحساب المدير فقط.</p></div> : <>
       <section className="empty-panel"><div className="section-heading"><div><h2>الشركاء</h2><p>الحسابات المسجلة في النظام.</p></div><button className="refresh-button" onClick={loadAdminOverview}>تحديث</button></div>
         {adminOverviewLoading ? <p>جارٍ تحميل الشركاء...</p> : adminOverview.employees.length ? <div className="data-list">{adminOverview.employees.map((p,i)=><div className="data-row" key={p.id||i}><div><b>{p.full_name||'شريك'}</b><small>{p.email||''}</small></div><span className="status-chip active">شريك</span></div>)}</div> : <p className="muted">لا يوجد شركاء مسجلون حتى الآن.</p>}
