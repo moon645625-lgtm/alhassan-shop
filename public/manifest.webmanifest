@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "الحسن للأجهزة الكهربائية والأدوات المنزلية",
+  "name": "الحسن",
   "short_name": "الحسن",
   "description": "تطبيق الحسن لإدارة المبيعات والعملاء والمخزون والأقساط",
   "lang": "ar",
@@ -12,7 +12,7 @@
   "background_color": "#f4f6fa",
   "theme_color": "#172554",
   "icons": [
-    { "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any maskable" },
     { "src": "/icons/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
