@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
+import { Capacitor } from '@capacitor/core';
+import { saveExcelWorkbook } from './platformExport.js';
 import CustomersWorkspace from './CustomersWorkspace.jsx';
 import CustomerNotice from './CustomerNotice.jsx';
 import DailyLedger from './DailyLedger.jsx';
@@ -448,6 +450,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOverview, setAdminOverview] = useState({ employees: [], invitations: [] });
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
+  const isNativeApp = Capacitor.isNativePlatform();
   const BACKUP_STORAGE_KEY = 'alhassan_last_full_backup_at';
   const [lastFullBackupAt, setLastFullBackupAt] = useState(() => { try { return localStorage.getItem(BACKUP_STORAGE_KEY) || ''; } catch { return ''; } });
   const [backupBusy, setBackupBusy] = useState(false);
@@ -648,7 +651,7 @@ export default function App() {
       ];
       XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet(summary),'الملخص');
       const fileName='alhassan-backup-'+exportedAt.slice(0,10)+'.xlsx';
-      XLSX.writeFile(workbook,fileName,{compression:true});
+      await saveExcelWorkbook(workbook,fileName);
       try { localStorage.setItem(BACKUP_STORAGE_KEY,exportedAt); } catch {}
       setLastFullBackupAt(exportedAt); setBackupNotice('تم تنزيل نسخة Excel الاحتياطية بنجاح.');
     } catch (err) { setBackupError(err?.message || 'تعذر إنشاء النسخة الاحتياطية. لم يتم تحديث تاريخ آخر نسخة.'); }
@@ -721,7 +724,7 @@ export default function App() {
   </form></main>;
 
   const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'suppliers',label:'الموردين',icon:Truck},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
-  return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<>{backupIsDue && <div className="backup-reminder">لسه منزلتش نسخة احتياطية الشهر ده</div>}{!appInstalled && installHelpVisible && <div className="pwa-install-banner"><div><b>ثبّت تطبيق الحسن على موبايلك</b><small>{installPrompt?'اضغط تثبيت لإضافة التطبيق للشاشة الرئيسية.':'من قائمة Chrome ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</small></div>{installPrompt ? <button type="button" className="primary" onClick={installApp}>تثبيت التطبيق</button> : <button type="button" className="refresh-button" onClick={dismissInstallHelp}>إخفاء</button>}</div>}<div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
+  return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<>{backupIsDue && <div className="backup-reminder">لسه منزلتش نسخة احتياطية الشهر ده</div>}{!isNativeApp && !appInstalled && installHelpVisible && <div className="pwa-install-banner"><div><b>ثبّت تطبيق الحسن على موبايلك</b><small>{installPrompt?'اضغط تثبيت لإضافة التطبيق للشاشة الرئيسية.':'من قائمة Chrome ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</small></div>{installPrompt ? <button type="button" className="primary" onClick={installApp}>تثبيت التطبيق</button> : <button type="button" className="refresh-button" onClick={dismissInstallHelp}>إخفاء</button>}</div>}<div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>المبيعات اليومية</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':dashboard.salesCount+' عملية · افتح تقرير اليوم'}</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>فتح إدارة العملاء</small></button>
 <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>الأقساط المستحقة</span><strong>{dashboard.loading?'…':(dashboard.dueCount+dashboard.overdueCount).toLocaleString('ar-EG')+' قسط'}</strong><small>اليوم: {dashboard.dueCount} · {dashboard.dueAmount.toLocaleString('ar-EG')} ج | متأخر: {dashboard.overdueCount} · {dashboard.overdueAmount.toLocaleString('ar-EG')} ج</small></button>
