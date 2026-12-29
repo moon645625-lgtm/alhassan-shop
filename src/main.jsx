@@ -1,4 +1,6 @@
 import React from 'react';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar } from '@capacitor/status-bar';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './style.css';
@@ -27,6 +29,10 @@ class AppErrorBoundary extends React.Component {
     }
     return this.props.children;
   }
+}
+
+if (Capacitor.isNativePlatform()) {
+  StatusBar.hide().catch((error) => console.warn('تعذر إخفاء شريط الحالة:', error));
 }
 
 if ('serviceWorker' in navigator) {
