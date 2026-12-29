@@ -54,8 +54,8 @@ jobs:
           path = 'android/app/build.gradle'
           content = open(path, encoding='utf-8').read()
           run = int(os.environ['GITHUB_RUN_NUMBER'])
-          content = re.sub(r'versionCode\\s+\\d+', f'versionCode {run}', content, count=1)
-          content = re.sub(r'versionName\\s+"[^"]+"', f'versionName "1.0.{run}"', content, count=1)
+          content = re.sub(r'versionCode\s+\d+', f'versionCode {run}', content, count=1)
+          content = re.sub(r'versionName\s+"[^"]+"', f'versionName "1.0.{run}"', content, count=1)
           open(path, 'w', encoding='utf-8').write(content)
           PY
 
