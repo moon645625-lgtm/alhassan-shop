@@ -592,7 +592,7 @@ export default function App() {
   async function downloadFullBackup() {
     if (backupBusy) return;
     setBackupBusy(true); setBackupError(''); setBackupNotice('');
-    const backupTables = ['customers','invoices','invoice_items','installments','payments','stock','inventory_options','cash','suppliers','purchase_invoices','purchase_items','supplier_payments','supplier_installments','sale_invoices','sale_items','daily_entries','daily_closings','profiles','staff_invites'];
+    const backupTables = ['customers','invoices','invoice_items','installments','payments','stock','inventory_options','cash','suppliers','purchase_invoices','purchase_items','supplier_payments','supplier_installments','sale_invoices','sale_items' ,'daily_entries','daily_closings','profiles'];
     try {
       const tables = {};
       const exportedAt = new Date().toISOString();
@@ -600,7 +600,7 @@ export default function App() {
         const rows = []; const pageSize = 1000; let offset = 0;
         while (true) {
           const orderColumn = table === 'daily_closings' ? 'entry_date' : 'id';
-          const selection = table === 'staff_invites' ? 'id,created_by,created_at,expires_at,used_at' : '*';
+          const selection = '*';
           const { data, error: readError } = await supabase.from(table).select(selection).order(orderColumn, { ascending: true }).range(offset, offset + pageSize - 1);
           if (readError) throw new Error('تعذر تصدير جدول ' + table + ': ' + readError.message);
           const page = data || []; rows.push(...page);
