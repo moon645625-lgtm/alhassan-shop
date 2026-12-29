@@ -59,49 +59,19 @@ jobs:
           open(path, 'w', encoding='utf-8').write(content)
           PY
 
-      - name: Prepare persistent release signing key
+      - name: Prepare the existing Alhassan signing key
         id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          KEYSTORE_PATH="$RUNNER_TEMP/alhassan-release.jks"
-          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            STORE_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
-            KEY_ALIAS="$ANDROID_KEY_ALIAS"
-            KEY_PASSWORD="$ANDROID_KEY_PASSWORD"
-            echo "generated=false" >> "$GITHUB_OUTPUT"
-          else
-            STORE_PASSWORD="$(openssl rand -hex 24)"
-            KEY_PASSWORD="$STORE_PASSWORD"
-            KEY_ALIAS="alhassan"
-            keytool -genkeypair -v -storetype JKS -keystore "$KEYSTORE_PATH" -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" -alias "$KEY_ALIAS" -dname "CN=Alhassan Android App, O=Alhassan, C=KW" -keyalg RSA -keysize 2048 -validity 10000
-            mkdir -p signing-material
-            cp "$KEYSTORE_PATH" signing-material/alhassan-release.jks
-            {
-              echo "ALIAS=$KEY_ALIAS"
-              echo "STORE_PASSWORD=$STORE_PASSWORD"
-              echo "KEY_PASSWORD=$KEY_PASSWORD"
-              echo
-              echo "Keep alhassan-release.jks and these values in a private, backed-up location."
-              echo "For future CI builds, add GitHub Actions repository secrets:"
-              echo "ANDROID_KEYSTORE_BASE64 = Base64 encoding of alhassan-release.jks"
-              echo "ANDROID_KEYSTORE_PASSWORD = STORE_PASSWORD"
-              echo "ANDROID_KEY_ALIAS = ALIAS"
-              echo "ANDROID_KEY_PASSWORD = KEY_PASSWORD"
-              echo "Windows PowerShell Base64 command:"
-              echo "[Convert]::ToBase64String([IO.File]::ReadAllBytes('alhassan-release.jks'))"
-            } > signing-material/signing-info.txt
-            cd signing-material && zip -q alhassan-signing-material.zip alhassan-release.jks signing-info.txt
-            echo "generated=true" >> "$GITHUB_OUTPUT"
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "Missing ANDROID_KEYSTORE_BASE64. Add all Alhassan signing secrets before building updates." >&2
+            exit 1
           fi
+          KEYSTORE_PATH="$RUNNER_TEMP/alhassan-release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
-          echo "::add-mask::$STORE_PASSWORD"
-          echo "::add-mask::$KEY_PASSWORD"
 
       - name: Build signed release APK
         env:
@@ -109,29 +79,17 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           set -euo pipefail
-          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            KEYSTORE_PASSWORD="$(grep '^STORE_PASSWORD=' signing-material/signing-info.txt | cut -d= -f2-)"
-            KEY_ALIAS="$(grep '^ALIAS=' signing-material/signing-info.txt | cut -d= -f2-)"
-            KEY_PASSWORD="$(grep '^KEY_PASSWORD=' signing-material/signing-info.txt | cut -d= -f2-)"
-          fi
+          test -n "$KEYSTORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
           npx cap build android --androidreleasetype APK --keystorepath "$KEYSTORE_PATH" --keystorepass "$KEYSTORE_PASSWORD" --keystorealias "$KEY_ALIAS" --keystorealiaspass "$KEY_PASSWORD" --signing-type apksigner
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
           name: alhassan-android-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
-          retention-days: 90
-
-      - name: Upload first-build signing material
-        if: steps.signing.outputs.generated == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: alhassan-signing-material
-          path: signing-material/alhassan-signing-material.zip
+          path: android/app/build/outputs/apk/release/app-release-signed.apk
           if-no-files-found: error
           retention-days: 90
