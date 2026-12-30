@@ -47,10 +47,11 @@ const[plan,P]=useState({customer_id:'',down:'0',months:'0',monthly:''});
 const[products,PR]=useState([{name:'',price:'',down:'0'}]);
 const invoiceTotal=products.reduce((sum,x)=>sum+Number(x.price||0),0);
 const productDownTotal=products.reduce((sum,x)=>sum+Number(x.down||0),0);
+const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'0',reduction:'0'});
 const effectiveDown=oldOperation?productDownTotal:Number(plan.down||0);
 const remainingAfterDown=Math.max(0,invoiceTotal-effectiveDown);
 const[history,H]=useState([{amount:'',date:today()}]);
-const[oldOperation,OO]=useState(false),[legacy,LG]=useState({purchase_date:today(),paid_count:'0',reduction:'0'});
+
 useEffect(()=>{const months=Number(plan.months||0);const priorPayments=oldOperation?0:history.reduce((sum,x)=>sum+Number(x.amount||0),0);const amount=Number(Math.max(0,remainingAfterDown-priorPayments).toFixed(2));const monthly=months>0&&amount>0?Number((amount/months).toFixed(2)).toString():'';P(v=>v.monthly===monthly?v:{...v,monthly});},[invoiceTotal,effectiveDown,plan.months,history,oldOperation]);
 const[importPreview,IP]=useState(null),[importFile,IF]=useState(null),[importBusy,IB]=useState(false);
 const[reportDate,RD]=useState(initialReportDate||today()),[reportMode,RM]=useState(initialReportMode||'day');
