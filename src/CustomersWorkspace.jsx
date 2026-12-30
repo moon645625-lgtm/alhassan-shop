@@ -86,7 +86,7 @@ async function load(){
   supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),
   supabase.from('invoices').select('*').order('id',{ascending:false}),
   supabase.from('installments').select('id,invoice_id,n,amt,due_date,done,paid_at').order('due_date'),
-  supabase.from('invoice_items').select('id,invoice_id,product_name,price,down_payment').order('id'),
+  supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id'),
   supabase.from('payments').select('id,invoice_id,amount,paid_at,note,legacy_installment_id,created_at').order('paid_at')
  ]);
  if(a.error||b.error||c.error||d.error||e.error){const message=a.error?.message||b.error?.message||c.error?.message||d.error?.message||e.error?.message;E(message);return {ok:false,error:message}}
@@ -202,7 +202,7 @@ async function savePlan(e){
   const dueDay=Number(purchaseDate.slice(-2));
   const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(plan.customer_id),item:legacyItem,price,down,remain,months,monthly,due_day:dueDay,first_due_date:firstDueDate,adjustment:oldOperation?legacyReduction:0,sale_date:purchaseDate}).select('id').single();
   if(ie)throw ie;
-  const lineRows=products.map(x=>({invoice_id:iv.id,product_name:x.name.trim(),price:Number(x.price),down_payment:oldOperation?Number(x.down||0):0}));
+  const lineRows=products.map(x=>({invoice_id:iv.id,product_name:x.name.trim(),price:Number(x.price),...(oldOperation?{down_payment:Number(x.down||0)}:{})}));
   const{error:lineError}=await supabase.from('invoice_items').insert(lineRows);if(lineError)throw lineError;
   let schedule=[];
   if(oldOperation){
