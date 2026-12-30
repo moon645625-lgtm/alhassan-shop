@@ -103,7 +103,7 @@ export default function FarmWorkspace({ supabase }) {
       <button type="button" className="refresh-button" onClick={load}>تحديث</button>
     </div>
     <div className="daily-date-bar">
-      <label>نوع التقرير<select value={mode} onChange={e => setMode(e.target.value)}><option value="month">شهري</option><option value="year">سنوي</option></select></label>
+      <label>نوع التقرير<select value={mode} onChange={e => { const next = e.target.value; setPeriod(old => next === 'year' ? old.slice(0, 4) : (old.length === 4 ? old + '-01' : old)); setMode(next); }}><option value="month">شهري</option><option value="year">سنوي</option></select></label>
       <label>{mode === 'month' ? 'الشهر' : 'السنة'}<input type={mode === 'month' ? 'month' : 'number'} min={mode === 'year' ? '2000' : undefined} max={mode === 'year' ? '2100' : undefined} value={period} onChange={e => setPeriod(e.target.value)} /></label>
       <span className="daily-open">المساحة: 10 أفدنة</span>
     </div>
