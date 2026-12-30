@@ -86,7 +86,7 @@ async function load(){
   supabase.from('customers').select('id,name,phone,address,national_id,created_at').order('name'),
   supabase.from('invoices').select('*').order('id',{ascending:false}),
   supabase.from('installments').select('id,invoice_id,n,amt,due_date,done,paid_at').order('due_date'),
-  supabase.from('invoice_items').select('id,invoice_id,product_name,price').order('id'),
+  supabase.from('invoice_items').select('id,invoice_id,product_name,price,down_payment').order('id'),
   supabase.from('payments').select('id,invoice_id,amount,paid_at,note,legacy_installment_id,created_at').order('paid_at')
  ]);
  if(a.error||b.error||c.error||d.error||e.error){const message=a.error?.message||b.error?.message||c.error?.message||d.error?.message||e.error?.message;E(message);return {ok:false,error:message}}
