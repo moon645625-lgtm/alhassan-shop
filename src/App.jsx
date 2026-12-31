@@ -8,7 +8,7 @@ import DailyLedger from './DailyLedger.jsx';
 import SuppliersWorkspace from './SuppliersWorkspace.jsx';
 import FarmWorkspace from './FarmWorkspace.jsx';
 import { createClient } from '@supabase/supabase-js';
-import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet, CalendarDays, Truck, Sprout } from 'lucide-react';
+import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, ShieldCheck, Wallet, CalendarDays, Truck, Sprout, Search, Plus, TrendingUp } from 'lucide-react';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -461,12 +461,81 @@ export default function App() {
   const [installHelpVisible, setInstallHelpVisible] = useState(() => { try { return !localStorage.getItem('alhassan_pwa_install_dismissed') && !window.matchMedia('(display-mode: standalone)').matches; } catch { return true; } });
   const [appInstalled, setAppInstalled] = useState(() => { try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true; } catch { return false; } });
   const backupIsDue = !lastFullBackupAt || (Date.now() - new Date(lastFullBackupAt).getTime()) >= 30 * 24 * 60 * 60 * 1000;
-  const [dashboard,setDashboard]=useState({sales:0,salesCount:0,customers:0,dueCount:0,dueAmount:0,overdueCount:0,overdueAmount:0,stock:0,loading:true,error:''});
+  const [dashboard,setDashboard]=useState({sales:0,yesterdaySales:0,salesCount:0,customers:0,dueCount:0,dueAmount:0,overdueCount:0,overdueAmount:0,dueRows:[],monthCollection:0,previousMonthCollection:0,chart:[],loading:true,error:''});
+  const [dashboardPeriod,setDashboardPeriod]=useState('day');
+  const [dashboardSearch,setDashboardSearch]=useState('');
+  const [dashboardSearchOpen,setDashboardSearchOpen]=useState(false);\n  const [dashboardCustomers,setDashboardCustomers]=useState([]);\n  const [dashboardInvoices,setDashboardInvoices]=useState([]);
   const dashboardToday=(()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)})();
   useEffect(()=>{const onPrompt=e=>{e.preventDefault();setInstallPrompt(e);setInstallHelpVisible(true);};const onInstalled=()=>{setAppInstalled(true);setInstallPrompt(null);setInstallHelpVisible(false);};window.addEventListener('beforeinstallprompt',onPrompt);window.addEventListener('appinstalled',onInstalled);return()=>{window.removeEventListener('beforeinstallprompt',onPrompt);window.removeEventListener('appinstalled',onInstalled);};},[]);
   async function installApp(){if(!installPrompt)return;installPrompt.prompt();try{await installPrompt.userChoice;}catch{}setInstallPrompt(null);}
   function dismissInstallHelp(){setInstallHelpVisible(false);try{localStorage.setItem('alhassan_pwa_install_dismissed','1');}catch{}}
-  useEffect(()=>{let active=true;if(!session?.user)return;async function loadDashboard(){const [salesRes,customerRes,instRes,paymentsRes,stockRes]=await Promise.all([supabase.from('invoices').select('id,price,down,sale_date'),supabase.from('customers').select('id',{count:'exact',head:true}),supabase.from('installments').select('invoice_id,n,amt,due_date'),supabase.from('payments').select('invoice_id,amount'),supabase.from('stock').select('id',{count:'exact',head:true})]);const error=salesRes.error||customerRes.error||instRes.error||paymentsRes.error||stockRes.error;if(!active)return;if(error){setDashboard(v=>({...v,loading:false,error:error.message}));return}const sales=(salesRes.data||[]).filter(x=>x.sale_date===dashboardToday);const paidByInvoice=new Map();for(const payment of paymentsRes.data||[]){const key=String(payment.invoice_id);paidByInvoice.set(key,(paidByInvoice.get(key)||0)+Number(payment.amount||0));}const schedulesByInvoice=new Map();for(const installment of instRes.data||[]){if(Number(installment.n)<=0)continue;const key=String(installment.invoice_id);if(!schedulesByInvoice.has(key))schedulesByInvoice.set(key,[]);schedulesByInvoice.get(key).push(installment);}const outstandingRows=[];for(const [invoiceId,rows] of schedulesByInvoice){let credit=paidByInvoice.get(invoiceId)||0;rows.sort((a,b)=>Number(a.n)-Number(b.n));for(const installment of rows){const amount=Number(installment.amt||0);const paid=Math.min(amount,Math.max(0,credit));credit=Math.max(0,credit-paid);const outstanding=Math.max(0,amount-paid);if(outstanding>0.005)outstandingRows.push({...installment,outstanding});}}const due=outstandingRows.filter(x=>x.due_date===dashboardToday);const overdue=outstandingRows.filter(x=>x.due_date<dashboardToday);setDashboard({sales:sales.reduce((n,x)=>n+Number(x.price||0),0),salesCount:sales.length,customers:customerRes.count||0,dueCount:due.length,dueAmount:due.reduce((n,x)=>n+Number(x.outstanding||0),0),overdueCount:overdue.length,overdueAmount:overdue.reduce((n,x)=>n+Number(x.outstanding||0),0),stock:stockRes.count||0,loading:false,error:''})}loadDashboard();return()=>{active=false}},[session?.user?.id,dashboardToday]);
+  useEffect(()=>{let active=true;if(!session?.user||!supabase)return;
+    async function loadDashboard(){
+      const [legacySalesRes,newSalesRes,customersRes,instRes,paymentsRes,cashRes]=await Promise.all([
+        supabase.from('invoices').select('id,customer_id,price,sale_date'),
+        supabase.from('sale_invoices').select('id,customer_id,customer_name,total,created_at'),
+        supabase.from('customers').select('id,name,phone'),
+        supabase.from('installments').select('invoice_id,n,amt,due_date'),
+        supabase.from('payments').select('invoice_id,amount,paid_at'),
+        supabase.from('cash').select('amt,dir,created_at')
+      ]);
+      const error=legacySalesRes.error||newSalesRes.error||customersRes.error||instRes.error||paymentsRes.error||cashRes.error;
+      if(!active)return;
+      if(error){setDashboard(v=>({...v,loading:false,error:error.message}));return;}
+      const customers=customersRes.data||[];\n      setDashboardCustomers(customers);\n      setDashboardInvoices([...(legacySalesRes.data||[]),...(newSalesRes.data||[])]);
+      const customerById=new Map(customers.map(c=>[String(c.id),c]));
+      const legacySales=(legacySalesRes.data||[]).filter(x=>x.sale_date).map(x=>({date:String(x.sale_date).slice(0,10),amount:Number(x.price||0),customer_id:x.customer_id,invoice_id:x.id}));
+      const newSales=(newSalesRes.data||[]).filter(x=>x.created_at).map(x=>({date:String(x.created_at).slice(0,10),amount:Number(x.total||0),customer_id:x.customer_id,invoice_id:x.id}));
+      const allSales=[...legacySales,...newSales];
+      const today=new Date(dashboardToday+'T00:00:00');
+      const dateKey=d=>{const x=new Date(d.getTime()-d.getTimezoneOffset()*60000);return x.toISOString().slice(0,10);};
+      const shiftDays=(date,n)=>{const d=new Date(date+'T00:00:00');d.setDate(d.getDate()+n);return dateKey(d);};
+      const monthKey=d=>d.slice(0,7);
+      const yesterday=shiftDays(today,-1);
+      const currentMonth=monthKey(dashboardToday);
+      const prevMonthDate=new Date(today.getFullYear(),today.getMonth()-1,1);
+      const previousMonth=monthKey(dateKey(prevMonthDate));
+      const todaySales=allSales.filter(x=>x.date===dashboardToday);
+      const yesterdaySales=allSales.filter(x=>x.date===yesterday);
+      const cashRows=cashRes.data||[];
+      const monthCollection=cashRows.filter(x=>Number(x.dir)===1&&String(x.created_at||'').slice(0,7)===currentMonth).reduce((s,x)=>s+Number(x.amt||0),0);
+      const previousMonthCollection=cashRows.filter(x=>Number(x.dir)===1&&String(x.created_at||'').slice(0,7)===previousMonth).reduce((s,x)=>s+Number(x.amt||0),0);
+      const paidByInvoice=new Map();
+      for(const payment of paymentsRes.data||[]){const key=String(payment.invoice_id);paidByInvoice.set(key,(paidByInvoice.get(key)||0)+Number(payment.amount||0));}
+      const schedulesByInvoice=new Map();
+      for(const installment of instRes.data||[]){if(Number(installment.n)<=0)continue;const key=String(installment.invoice_id);if(!schedulesByInvoice.has(key))schedulesByInvoice.set(key,[]);schedulesByInvoice.get(key).push(installment);}
+      const dueRows=[];
+      for(const [invoiceId,rows] of schedulesByInvoice){
+        let credit=paidByInvoice.get(invoiceId)||0;
+        rows.sort((a,b)=>Number(a.n)-Number(b.n));
+        for(const installment of rows){
+          const amount=Number(installment.amt||0);
+          const paid=Math.min(amount,Math.max(0,credit));credit=Math.max(0,credit-paid);
+          const outstanding=Math.max(0,amount-paid);
+          if(outstanding>0.005&&installment.due_date&&installment.due_date<=dashboardToday){
+            const daysLate=Math.max(0,Math.floor((today-new Date(installment.due_date+'T00:00:00'))/86400000));
+            const invoice=(legacySalesRes.data||[]).find(x=>String(x.id)===invoiceId);
+            const customer=customerById.get(String(invoice?.customer_id));
+            dueRows.push({invoiceId,customerId:invoice?.customer_id,customerName:customer?.name||'عميل غير معروف',dueDate:installment.due_date,daysLate,amount:outstanding});
+          }
+        }
+      }
+      dueRows.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||b.amount-a.amount);
+      let chart=[];
+      if(dashboardPeriod==='day'){
+        chart=Array.from({length:7},(_,i)=>{const date=shiftDays(today,-6+i);return {label:new Date(date+'T00:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'short'}),value:allSales.filter(x=>x.date===date).reduce((s,x)=>s+x.amount,0)};});
+      }else if(dashboardPeriod==='week'){
+        const mondayOffset=(today.getDay()+6)%7;
+        const thisMonday=new Date(today);thisMonday.setDate(today.getDate()-mondayOffset);
+        chart=Array.from({length:7},(_,i)=>{const start=new Date(thisMonday);start.setDate(thisMonday.getDate()-(6-i)*7);const end=new Date(start);end.setDate(start.getDate()+7);const startKey=dateKey(start),endKey=dateKey(end);return {label:'أسبوع '+(i+1),value:allSales.filter(x=>x.date>=startKey&&x.date<endKey).reduce((s,x)=>s+x.amount,0)};});
+      }else{
+        chart=Array.from({length:7},(_,i)=>{const d=new Date(today.getFullYear(),today.getMonth()-(6-i),1);const key=monthKey(dateKey(d));return {label:d.toLocaleDateString('ar-EG',{month:'short'}),value:allSales.filter(x=>x.date.slice(0,7)===key).reduce((s,x)=>s+x.amount,0)};});
+      }
+      if(!active)return;
+      setDashboard({sales:todaySales.reduce((s,x)=>s+x.amount,0),yesterdaySales:yesterdaySales.reduce((s,x)=>s+x.amount,0),salesCount:todaySales.length,customers:customers.length,dueCount:dueRows.filter(x=>x.daysLate===0).length,dueAmount:dueRows.filter(x=>x.daysLate===0).reduce((s,x)=>s+x.amount,0),overdueCount:dueRows.filter(x=>x.daysLate>0).length,overdueAmount:dueRows.filter(x=>x.daysLate>0).reduce((s,x)=>s+x.amount,0),dueRows,monthCollection,previousMonthCollection,chart,loading:false,error:''});
+    }
+    loadDashboard();return()=>{active=false};
+  },[session?.user?.id,dashboardToday,dashboardPeriod]);
 
 
   useEffect(() => {
@@ -724,14 +793,51 @@ export default function App() {
     {!showStaffSignup && <small>تسجيل الشريك يتطلب كود دعوة صالحًا من المدير.</small>}
   </form></main>;
 
+  const searchQuery=dashboardSearch.trim().toLocaleLowerCase('ar');
+  const searchDigits=dashboardSearch.replace(/\\D/g,'');
+  const quickSearchResults=searchQuery?[
+    ...dashboardCustomers.filter(c=>String(c.name||'').toLocaleLowerCase('ar').includes(searchQuery)||(searchDigits&&String(c.phone||'').replace(/\\D/g,'').includes(searchDigits))).slice(0,5).map(c=>({kind:'customer',id:c.id,label:c.name||'عميل',sub:c.phone||'فتح ملف العميل',customerId:c.id})),
+    ...dashboardInvoices.filter(v=>String(v.id)===dashboardSearch||String(v.id).includes(dashboardSearch)).slice(0,5).map(v=>({kind:'invoice',id:v.id,label:'فاتورة رقم '+v.id,sub:v.customer_name||dashboardCustomers.find(c=>String(c.id)===String(v.customer_id))?.name||'فتح ملف الفاتورة',customerId:v.customer_id}))
+  ].slice(0,7):[];
   const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'suppliers',label:'الموردين',icon:Truck},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'farm',label:'الأرض الزراعية',icon:Sprout},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
-  return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<>{backupIsDue && <div className="backup-reminder">لسه منزلتش نسخة احتياطية الشهر ده</div>}{!isNativeApp && !appInstalled && installHelpVisible && <div className="pwa-install-banner"><div><b>ثبّت تطبيق الحسن على موبايلك</b><small>{installPrompt?'اضغط تثبيت لإضافة التطبيق للشاشة الرئيسية.':'من قائمة Chrome ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</small></div>{installPrompt ? <button type="button" className="primary" onClick={installApp}>تثبيت التطبيق</button> : <button type="button" className="refresh-button" onClick={dismissInstallHelp}>إخفاء</button>}</div>}<div className="welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>إدارة المبيعات والعملاء والمخزون من مكان واحد.</p></div><Package size={44}/></div><div className="stat-grid">
-<button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>المبيعات اليومية</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':dashboard.salesCount+' عملية · افتح تقرير اليوم'}</small></button>
-<button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>فتح إدارة العملاء</small></button>
-<button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>الأقساط المستحقة</span><strong>{dashboard.loading?'…':(dashboard.dueCount+dashboard.overdueCount).toLocaleString('ar-EG')+' قسط'}</strong><small>اليوم: {dashboard.dueCount} · {dashboard.dueAmount.toLocaleString('ar-EG')} ج | متأخر: {dashboard.overdueCount} · {dashboard.overdueAmount.toLocaleString('ar-EG')} ج</small></button>
-<button type="button" className="stat dashboard-card" onClick={()=>setSection('inventory')}><span>أصناف المخزون</span><strong>{dashboard.loading?'…':dashboard.stock.toLocaleString('ar-EG')}</strong><small>فتح المخزن</small></button>
-<button type="button" className="stat dashboard-card" onClick={()=>setSection('farm')}><span>🌾 الأرض الزراعية</span><strong>دفتر الأرض</strong><small>إيجار 10 أفدنة · مصروفات · إيرادات · صافي الربح</small></button>
-</div>{dashboard.error&&<div className="error">تعذر تحميل ملخص الرئيسية: {dashboard.error}</div>}<div className="notice">لا تظهر صفحات النظام إلا بعد تسجيل الدخول.</div></>:section==='settings' ? <div className="settings-stack">
+  return <div className="app-shell"><aside className="sidebar"><div className="side-brand"><div className="brand-mark small">ح</div><div><b>الحسن</b><small>للأجهزة والأدوات المنزلية</small></div></div><nav>{items.map(item=><button key={item.id} className={section===item.id?'nav-item active':'nav-item'} onClick={()=>setSection(item.id)}><item.icon size={19}/>{item.label}</button>)}</nav><button className="logout" onClick={signOut} disabled={signingOut}><LogOut size={18}/>{signingOut ? 'جارٍ تسجيل الخروج...' : 'تسجيل الخروج'}</button></aside><main className="content"><header><div><p className="eyebrow">لوحة التحكم</p><h1>{items.find(x=>x.id===section)?.label}</h1></div><span className="user-pill">{session.user.email}</span></header>{error && <div className="error">{error}</div>}{section==='overview'?<div className="dashboard-home" onClick={()=>{if(dashboardSearchOpen)setDashboardSearchOpen(false);}}>
+      <div className="dashboard-toolbar" onClick={e=>e.stopPropagation()}>
+        <div className="dashboard-search-wrap">
+          <Search size={19}/>
+          <input value={dashboardSearch} onFocus={()=>setDashboardSearchOpen(true)} onChange={e=>{setDashboardSearch(e.target.value);setDashboardSearchOpen(true);}} placeholder="ابحث باسم العميل أو رقم الفاتورة..." aria-label="بحث سريع عن عميل أو فاتورة"/>
+          {dashboardSearch&&<button type="button" className="search-clear" onClick={()=>{setDashboardSearch('');setDashboardSearchOpen(false);}}>×</button>}
+          {dashboardSearchOpen&&searchQuery&&<div className="dashboard-search-results">
+            {quickSearchResults.length?quickSearchResults.map(r=><button type="button" key={r.kind+'-'+r.id} onClick={()=>{setOverdueCustomerId(r.customerId);setSection('customers');setDashboardSearch('');setDashboardSearchOpen(false);}}><b>{r.label}</b><small>{r.sub}</small></button>):<p>لا توجد نتائج مطابقة.</p>}
+          </div>}
+        </div>
+        <button type="button" className="primary dashboard-new-invoice" onClick={()=>setSection('sales')}><Plus size={18}/> فاتورة جديدة</button>
+      </div>
+      {backupIsDue&&<div className="backup-reminder backup-reminder-compact"><AlertCircle size={15}/> لم يتم تنزيل نسخة احتياطية هذا الشهر</div>}
+      {!isNativeApp&&!appInstalled&&installHelpVisible&&<div className="pwa-install-banner"><div><b>ثبّت تطبيق الحسن على موبايلك</b><small>{installPrompt?'اضغط تثبيت لإضافة التطبيق للشاشة الرئيسية.':'من قائمة Chrome ⋮ اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'}</small></div>{installPrompt?<button type="button" className="primary" onClick={installApp}>تثبيت التطبيق</button>:<button type="button" className="refresh-button" onClick={dismissInstallHelp}>إخفاء</button>}</div>}
+      <div className="welcome dashboard-welcome"><div><h2>أهلاً بك في نظام الحسن</h2><p>ملخص المبيعات والتحصيل والأقساط في مكان واحد.</p></div><Package size={42}/></div>
+      <div className="stat-grid dashboard-stat-grid">
+        <button type="button" className="stat dashboard-card" onClick={()=>setSection('sales')}><span>مبيعات اليوم</span><strong>{dashboard.loading?'…':dashboard.sales.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>{dashboard.loading?'جارٍ التحميل':`مقارنة بالأمس: ${dashboard.sales-dashboard.yesterdaySales>=0?'زيادة ':'انخفاض '}${Math.abs(dashboard.sales-dashboard.yesterdaySales).toLocaleString('ar-EG')} ج · ${dashboard.salesCount} فاتورة`}</small></button>
+        <button type="button" className="stat dashboard-card" onClick={()=>setSection('customers')}><span>إجمالي العملاء</span><strong>{dashboard.loading?'…':dashboard.customers.toLocaleString('ar-EG')}</strong><small>عدد العملاء المسجلين في قاعدة بياناتك</small></button>
+        <button type="button" className="stat dashboard-card" onClick={()=>setSection('overdue')}><span>الأقساط المستحقة والمتأخرة</span><strong>{dashboard.loading?'…':(dashboard.dueCount+dashboard.overdueCount).toLocaleString('ar-EG')+' قسط'}</strong><small>مستحق اليوم: ${dashboard.dueCount} · متأخر: ${dashboard.overdueCount} قسط</small></button>
+        <button type="button" className="stat dashboard-card" onClick={()=>setSection('cash')}><span>إجمالي تحصيل الشهر</span><strong>{dashboard.loading?'…':dashboard.monthCollection.toLocaleString('ar-EG',{maximumFractionDigits:2})+' ج'}</strong><small>مقارنة بالشهر السابق: ${(dashboard.monthCollection-dashboard.previousMonthCollection)>=0?'زيادة ':'انخفاض '}${Math.abs(dashboard.monthCollection-dashboard.previousMonthCollection).toLocaleString('ar-EG')} ج</small></button>
+      </div>
+      {dashboard.error&&<div className="error">تعذر تحميل بيانات لوحة التحكم: {dashboard.error}</div>}
+      <div className="dashboard-panels">
+        <section className="empty-panel dashboard-due-panel">
+          <div className="section-heading"><div><h2>الأقساط المستحقة والمتأخرة</h2><p>أسماء العملاء والمبالغ المستحقة حتى اليوم.</p></div><button type="button" className="refresh-button" onClick={()=>setSection('overdue')}>عرض الكل</button></div>
+          {dashboard.loading?<p className="muted">جارٍ تحميل الأقساط...</p>:dashboard.dueRows.length?<div className="dashboard-due-list">{dashboard.dueRows.slice(0,7).map((r,i)=><button type="button" className="dashboard-due-row" key={r.invoiceId+'-'+r.dueDate+'-'+i} onClick={()=>{setOverdueCustomerId(r.customerId);setSection('customers');}}><span className="dashboard-due-customer"><b>{r.customerName}</b><small>فاتورة #{r.invoiceId} · {new Date(r.dueDate+'T00:00:00').toLocaleDateString('ar-EG')}</small></span><span className="dashboard-due-amount"><b>{r.amount.toLocaleString('ar-EG',{maximumFractionDigits:2})} ج</b><small className={r.daysLate>0?'late-text':'today-text'}>{r.daysLate>0?'متأخر '+r.daysLate+' يوم':'مستحق اليوم'}</small></span></button>)}</div>:<div className="dashboard-empty">لا توجد أقساط مستحقة أو متأخرة حاليًا.</div>}
+        </section>
+        <section className="empty-panel dashboard-chart-panel">
+          <div className="section-heading"><div><h2>المبيعات</h2><p>مبيعات مسجلة من فواتيرك الفعلية.</p></div><TrendingUp size={22}/></div>
+          <div className="dashboard-chart-tabs"><button type="button" className={dashboardPeriod==='day'?'active':''} onClick={()=>setDashboardPeriod('day')}>يومي</button><button type="button" className={dashboardPeriod==='week'?'active':''} onClick={()=>setDashboardPeriod('week')}>أسبوعي</button><button type="button" className={dashboardPeriod==='month'?'active':''} onClick={()=>setDashboardPeriod('month')}>شهري</button></div>
+          <div className="dashboard-chart-total">{dashboard.loading?'…':dashboard.chart.reduce((s,x)=>s+x.value,0).toLocaleString('ar-EG',{maximumFractionDigits:0})+' ج'}</div>
+          <div className="dashboard-chart" dir="ltr">
+            {(()=>{const values=dashboard.chart.map(x=>x.value);const max=Math.max(1,...values);const coords=values.map((v,i)=>({x:12+i*(276/Math.max(1,values.length-1)),y:94-(v/max)*76}));return <svg viewBox="0 0 300 120" role="img" aria-label="رسم بياني للمبيعات"><line x1="10" y1="96" x2="290" y2="96" stroke="#dbe5f3" strokeWidth="1"/><polyline points={coords.map(p=>p.x+','+p.y).join(' ')} fill="none" stroke="#2563eb" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>{coords.map((p,i)=><g key={i}><circle cx={p.x} cy={p.y} r="4" fill="#fff" stroke="#2563eb" strokeWidth="2"/><title>{dashboard.chart[i]?.label}: {dashboard.chart[i]?.value.toLocaleString('ar-EG')} ج</title></g>)}</svg>})()}
+          </div>
+          <div className="dashboard-chart-labels">{dashboard.chart.map((x,i)=><span key={i}>{x.label}</span>)}</div>
+        </section>
+      </div>
+    </div>:section==='settings' ? <div className="settings-stack">
       <section className="empty-panel backup-panel"><div className="section-heading"><div><h2>النسخة الاحتياطية</h2><p>ملف Excel يحتوي على شيت للعملاء وشيت للأقساط وشيت للملخص.</p></div></div><p className="muted">{lastFullBackupAt ? 'آخر نسخة تم تجهيزها: ' + new Date(lastFullBackupAt).toLocaleString('ar-EG') : 'لم يتم تسجيل تنزيل نسخة احتياطية على هذا الجهاز حتى الآن.'}</p>{backupError && <div className="error">{backupError}</div>}{backupNotice && <div className="success">{backupNotice}</div>}<button type="button" className="primary" disabled={backupBusy} onClick={downloadFullBackup}>{backupBusy ? 'جارٍ تجهيز النسخة الاحتياطية...' : 'تنزيل نسخة احتياطية'}</button><small className="muted">يتم تحديث تذكير الثلاثين يومًا بعد تنزيل الملف. لا تتضمن النسخة كلمات المرور أو أسرار أكواد الدعوة.</small></section>
     {!isAdmin ? <div className="empty-panel"><h2>الإعدادات</h2><p>إدارة الشركاء والدعوات متاحة لحساب المدير فقط.</p></div> : <>
       <section className="empty-panel"><div className="section-heading"><div><h2>الشركاء</h2><p>الحسابات المسجلة في النظام.</p></div><button className="refresh-button" onClick={loadAdminOverview}>تحديث</button></div>
