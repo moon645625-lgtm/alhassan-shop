@@ -484,7 +484,9 @@ export default function App() {
       const error=legacySalesRes.error||newSalesRes.error||customersRes.error||instRes.error||paymentsRes.error||cashRes.error;
       if(!active)return;
       if(error){setDashboard(v=>({...v,loading:false,error:error.message}));return;}
-      const customers=customersRes.data||[];\n      setDashboardCustomers(customers);\n      setDashboardInvoices([...(legacySalesRes.data||[]),...(newSalesRes.data||[])]);
+      const customers=customersRes.data||[];
+      setDashboardCustomers(customers);
+      setDashboardInvoices([...(legacySalesRes.data||[]),...(newSalesRes.data||[])]);
       const customerById=new Map(customers.map(c=>[String(c.id),c]));
       const legacySales=(legacySalesRes.data||[]).filter(x=>x.sale_date).map(x=>({date:String(x.sale_date).slice(0,10),amount:Number(x.price||0),customer_id:x.customer_id,invoice_id:x.id}));
       const newSales=(newSalesRes.data||[]).filter(x=>x.created_at).map(x=>({date:String(x.created_at).slice(0,10),amount:Number(x.total||0),customer_id:x.customer_id,invoice_id:x.id}));
