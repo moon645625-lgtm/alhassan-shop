@@ -452,3 +452,24 @@
 
 
 .pwa-install-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 16px;padding:13px 16px;border:1px solid #b8c7e4;border-radius:12px;background:#f3f6fc;color:#172554}.pwa-install-banner>div{display:grid;gap:5px}.pwa-install-banner small{line-height:1.65;color:#475569}.pwa-install-banner button{flex-shrink:0}@media(max-width:600px){.pwa-install-banner{align-items:stretch;flex-direction:column}.pwa-install-banner button{width:100%}}
+
+
+/* Farm workspace: crop cards and separated account categories */
+.farm-crop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:12px;margin:18px 0}
+.farm-crop-card{display:grid;justify-items:start;gap:6px;padding:16px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;color:#172033;text-align:right;cursor:pointer;font:inherit;transition:border-color .15s,box-shadow .15s,background .15s}
+.farm-crop-card:hover{border-color:#86a8df;box-shadow:0 5px 18px #1e3a8a12}
+.farm-crop-card.active{border:2px solid #2563eb;background:#f5f8ff;padding:15px}
+.farm-crop-icon{font-size:24px}
+.farm-crop-card b{font-size:16px}
+.farm-crop-card>span:not(.farm-crop-icon){font-size:12px;color:#64748b}
+.farm-crop-card strong{font-size:14px;color:#1d4ed8}
+.farm-ledger-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0 8px;padding-bottom:12px;border-bottom:1px solid #e2e8f0}
+.farm-ledger-tabs button{border:1px solid #dbe2ec;background:#fff;color:#334155;border-radius:10px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
+.farm-ledger-tabs button.active{background:#1d4ed8;color:#fff;border-color:#1d4ed8}
+.farm-entry-form{scroll-margin-top:16px}
+.farm-entry-form input,.farm-entry-form select,.farm-entry-form textarea,.inventory-option-panel input,.inventory-option-panel select,.inventory-option-panel textarea{width:100%;min-width:0;border:1px solid #dbe2ec;border-radius:9px;padding:10px 12px;background:#fff;font:inherit;color:#172033}
+.farm-entry-form label,.inventory-option-panel label{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:700;color:#334155}
+.farm-entry-form textarea,.inventory-option-panel textarea{min-height:72px;resize:vertical}
+.farm-entry-form .inventory-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.farm-entry-form .inventory-form-grid label:last-child{grid-column:1/-1}
+@media(max-width:700px){.farm-crop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.farm-ledger-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.farm-ledger-tabs button{padding:9px 6px;font-size:13px}.farm-entry-form .inventory-form-grid{grid-template-columns:1fr}.farm-entry-form .inventory-form-grid label:last-child{grid-column:auto}.farm-crop-card{padding:12px}}
