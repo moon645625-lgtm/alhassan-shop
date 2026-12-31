@@ -7,5 +7,12 @@
     "allowMixedContent": false,
     "captureInput": false,
     "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "url": "https://alhassan-shop.vercel.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "alhassan-shop.vercel.app"
+    ]
   }
 }
