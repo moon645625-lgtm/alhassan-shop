@@ -36,10 +36,42 @@ if (Capacitor.isNativePlatform()) {
 }
 
 if ('serviceWorker' in navigator && !Capacitor.isNativePlatform() && !window.__TAURI_INTERNALS__) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch((error) => {
-      console.error('تعذر تسجيل Service Worker:', error);
+  window.addEventListener('load', async () => {
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    let askingToRefresh = false;
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
+      if (askingToRefresh) return;
+      askingToRefresh = true;
+      const refreshNow = window.confirm('تم تجهيز تحديث جديد لتطبيق الحسن. هل تريد إعادة تحميل التطبيق الآن؟');
+      if (refreshNow) {
+        window.location.reload();
+      } else {
+        askingToRefresh = false;
+      }
     });
+
+    try {
+      const registration = await navigator.serviceWorker.register('/sw.js', {
+        scope: '/',
+        updateViaCache: 'none',
+      });
+      await registration.update();
+      window.setInterval(() => {
+        registration.update().catch((error) => console.warn('تعذر التحقق من تحديث التطبيق:', error));
+      }, 60 * 60 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          registration.update().catch((error) => console.warn('تعذر التحقق من تحديث التطبيق:', error));
+        }
+      });
+    } catch (error) {
+      console.error('تعذر تسجيل Service Worker:', error);
+    }
   });
 }
 window.addEventListener('error', (event) => {
