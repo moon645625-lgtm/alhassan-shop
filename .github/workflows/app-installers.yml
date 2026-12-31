@@ -40,8 +40,13 @@ jobs:
           git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
           cd source
           git checkout "$GITHUB_SHA"
-      - name: Verify Android build tools
+      - name: Install Java 21
         run: |
+          curl -L "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jdk/hotspot/normal/eclipse" -o "$RUNNER_TEMP/jdk21.tar.gz"
+          mkdir -p "$RUNNER_TEMP/jdk21"
+          tar -xzf "$RUNNER_TEMP/jdk21.tar.gz" -C "$RUNNER_TEMP/jdk21" --strip-components=1
+          echo "JAVA_HOME=$RUNNER_TEMP/jdk21" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/jdk21/bin" >> "$GITHUB_PATH"
           node --version
           npm --version
           java -version
