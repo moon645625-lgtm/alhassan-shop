@@ -451,7 +451,7 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOverview, setAdminOverview] = useState({ employees: [], invitations: [] });
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
-  const isNativeApp = Capacitor.isNativePlatform();
+  const isNativeApp = Capacitor.isNativePlatform() || Boolean(window.__TAURI_INTERNALS__);
   const BACKUP_STORAGE_KEY = 'alhassan_last_full_backup_at';
   const [lastFullBackupAt, setLastFullBackupAt] = useState(() => { try { return localStorage.getItem(BACKUP_STORAGE_KEY) || ''; } catch { return ''; } });
   const [backupBusy, setBackupBusy] = useState(false);
