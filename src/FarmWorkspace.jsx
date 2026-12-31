@@ -28,6 +28,7 @@ export default function FarmWorkspace({ supabase }) {
   const [category, setCategory] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
+  const [activeTab, setActiveTab] = useState('all');
 
   const selected = projects.find(p => String(p.id) === String(selectedId)) || null;
 
@@ -59,10 +60,21 @@ export default function FarmWorkspace({ supabase }) {
   useEffect(() => { loadProjects(); }, []);
   useEffect(() => { if (selectedId) loadEntries(selectedId); else { setRows([]); setLoading(false); } }, [selectedId]);
 
+  const visibleRows = useMemo(() => rows.filter(row => {
+    const words = (row.category || '') + ' ' + (row.description || '');
+    if (activeTab === 'all') return true;
+    if (activeTab === 'rent') return row.entry_type === 'rent';
+    if (activeTab === 'sales') return row.entry_type === 'revenue';
+    if (activeTab === 'harvest') return row.entry_type === 'expense' && /حصاد|نقل المحصول|فرز المحصول/.test(words);
+    if (activeTab === 'planting') return row.entry_type === 'expense' && !/حصاد|نقل المحصول|فرز المحصول/.test(words);
+    return true;
+  }), [rows, activeTab]);
+
   const totals = useMemo(() => {
     const sum = key => rows.filter(x => x.entry_type === key).reduce((s, x) => s + Number(x.amount || 0), 0);
     const rent = sum('rent'), expenses = sum('expense'), revenue = sum('revenue');
-    return { rent, expenses, revenue, net: revenue - rent - expenses };
+    const harvest = rows.filter(x => x.entry_type === 'expense' && /حصاد|نقل المحصول|فرز المحصول/.test((x.category || '') + ' ' + (x.description || ''))).reduce((s, x) => s + Number(x.amount || 0), 0);
+    return { rent, expenses, harvest, planting: expenses - harvest, revenue, net: revenue - rent - expenses };
   }, [rows]);
 
   function clearProjectForm() {
@@ -153,38 +165,37 @@ export default function FarmWorkspace({ supabase }) {
       <div className="inventory-actions"><button className="primary" disabled={busy}>{busy ? 'جارٍ الحفظ...' : 'حفظ الزراعة'}</button><button type="button" className="refresh-button" onClick={clearProjectForm}>إلغاء</button></div>
     </form>}
 
-    {projects.length > 0 && <div className="daily-date-bar">
-      <label style={{flex:1}}>اختار المحصول أو الموسم<select value={selectedId} onChange={e => { setSelectedId(e.target.value); clearEntry(); }}><option value="">اختر الزراعة</option>{projects.map(p => <option key={p.id} value={p.id}>{p.crop_name}{p.season_name ? ' — ' + p.season_name : ''} ({p.area_feddans} فدان)</option>)}</select></label>
-      {selected && <div className="inventory-actions"><button type="button" className="refresh-button" onClick={() => editProject(selected)}>تعديل بيانات الزراعة</button><button type="button" className="refresh-button daily-delete" onClick={deleteProject}>حذف الزراعة</button></div>}
-    </div>}
+    {projects.length > 0 && <div className="farm-crop-grid">{projects.map(p => <button type="button" key={p.id} className={'farm-crop-card' + (String(p.id) === String(selectedId) ? ' active' : '')} onClick={() => { setSelectedId(String(p.id)); clearEntry(); setActiveTab('all'); }}><span className="farm-crop-icon">🌱</span><b>{p.crop_name}</b><span>{p.season_name || 'موسم غير محدد'}</span><strong>{money(p.area_feddans)} فدان</strong></button>)}</div>}
 
     {selected && <>
-      <div className="section-heading"><div><h3>{selected.crop_name}{selected.season_name ? ' — ' + selected.season_name : ''}</h3><p>المساحة: {money(selected.area_feddans)} فدان · بداية الزراعة: {selected.start_date || '—'}</p></div></div>
+      <div className="section-heading"><div><h3>حساب {selected.crop_name}{selected.season_name ? ' — ' + selected.season_name : ''}</h3><p>المساحة: {money(selected.area_feddans)} فدان · بداية الزراعة: {selected.start_date || '—'}</p></div><div className="inventory-actions"><button type="button" className="refresh-button" onClick={() => editProject(selected)}>تعديل بيانات الزراعة</button><button type="button" className="refresh-button daily-delete" onClick={deleteProject}>حذف الزراعة</button></div></div>
       <div className="stat-grid daily-stats">
         <article className="stat"><span>إيجار الأرض</span><strong>{money(totals.rent)} ج</strong></article>
-        <article className="stat"><span>مصروفات الزراعة والحصاد</span><strong>{money(totals.expenses)} ج</strong></article>
+        <article className="stat"><span>مستلزمات ومصروفات الزراعة</span><strong>{money(totals.planting)} ج</strong></article>
+        <article className="stat"><span>مصاريف الحصاد</span><strong>{money(totals.harvest)} ج</strong></article>
         <article className="stat"><span>إيراد البيع</span><strong>{money(totals.revenue)} ج</strong></article>
         <article className="stat"><span>صافي الربح / الخسارة</span><strong>{money(totals.net)} ج</strong></article>
       </div>
+      <div className="farm-ledger-tabs">{[{id:'all',label:'كل البنود'},{id:'rent',label:'الإيجار'},{id:'planting',label:'مستلزمات الزراعة'},{id:'harvest',label:'الحصاد'},{id:'sales',label:'المبيعات'}].map(tab => <button type="button" key={tab.id} className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
       <form className="inventory-option-panel farm-entry-form" onSubmit={saveEntry}>
         <h3>{entryEditing ? 'تعديل بند مسجل' : 'إضافة بند للحساب'}</h3>
         <div className="inventory-form-grid">
           <label>نوع البند<select value={type} onChange={e => setType(e.target.value)}><option value="rent">إيجار الأرض</option><option value="expense">مصروفات الزراعة والحصاد</option><option value="revenue">بيع المحصول / إيراد</option></select></label>
           <label>التاريخ<input type="date" value={date} onChange={e => setDate(e.target.value)} required /></label>
-          <label>اسم البند<input value={category} onChange={e => setCategory(e.target.value)} placeholder={type === 'rent' ? 'إيجار' : type === 'revenue' ? 'دفعة بيع / تاجر' : 'تقاوي، سماد، ري، عمالة، حصاد'} /></label>
+          <label>تصنيف البند<input list="farm-category-options" value={category} onChange={e => setCategory(e.target.value)} placeholder={type === 'rent' ? 'إيجار الفدان' : type === 'revenue' ? 'بيع لتاجر / دفعة بيع' : 'تقاوي، سماد، ري، عمالة، حصاد'} /><datalist id="farm-category-options"><option value="إيجار الأرض"/><option value="التقاوي"/><option value="السماد"/><option value="الري"/><option value="المبيدات"/><option value="العمالة"/><option value="مصاريف الحصاد"/><option value="نقل المحصول"/><option value="بيع المحصول"/></datalist></label>
           <label>المبلغ بالجنيه<input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required placeholder="اكتب المبلغ" /></label>
           <label style={{gridColumn:'1/-1'}}>التفاصيل<input value={description} onChange={e => setDescription(e.target.value)} required placeholder="مثال: ثمن تقاوي البطاطس" /></label>
         </div>
         <div className="inventory-actions"><button className="primary" disabled={busy}>{busy ? 'جارٍ الحفظ...' : entryEditing ? 'حفظ التعديل' : 'إضافة البند'}</button>{entryEditing && <button type="button" className="refresh-button" onClick={clearEntry}>إلغاء</button>}</div>
       </form>
-      <div className="daily-entries-heading"><h3>سجل بنود الزراعة</h3><b>{rows.length} بند</b></div>
-      {loading ? <p className="muted">جارٍ تحميل البنود...</p> : rows.length ? <div className="data-list daily-entries">
-        {rows.map(row => <article className="data-row daily-entry" key={row.id}>
+      <div className="daily-entries-heading"><h3>{activeTab === 'all' ? 'كل بنود الزراعة' : activeTab === 'rent' ? 'بنود الإيجار' : activeTab === 'planting' ? 'مستلزمات الزراعة' : activeTab === 'harvest' ? 'مصاريف الحصاد' : 'مبيعات المحصول'}</h3><b>{visibleRows.length} بند</b></div>
+      {loading ? <p className="muted">جارٍ تحميل البنود...</p> : visibleRows.length ? <div className="data-list daily-entries">
+        {visibleRows.map(row => <article className="data-row daily-entry" key={row.id}>
           <div><b>{row.description}</b><small>{typeLabels[row.entry_type]}{row.category ? ' · ' + row.category : ''} · {new Date(row.entry_date + 'T12:00:00').toLocaleDateString('ar-EG')}</small></div>
           <strong className={row.entry_type === 'revenue' ? 'daily-income' : 'daily-expense'}>{row.entry_type === 'revenue' ? '+' : '−'}{money(row.amount)} ج</strong>
           <div className="inventory-actions"><button type="button" className="refresh-button" onClick={() => editEntry(row)}>تعديل</button><button type="button" className="refresh-button daily-delete" onClick={() => deleteEntry(row)}>حذف</button></div>
         </article>)}
-      </div> : <p className="muted">لا توجد بنود لهذه الزراعة حتى الآن.</p>}
+      </div> : <p className="muted">لا توجد بنود في هذا التصنيف حتى الآن.</p>}
     </>}
     {!projects.length && !projectForm && <p className="muted">لا توجد زراعات مسجلة. اضغط «إضافة زراعة» لبدء أول محصول.</p>}
     {error && <div className="error">{error}</div>}{notice && <div className="success">{notice}</div>}
