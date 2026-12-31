@@ -67,8 +67,8 @@ const matchedPlanCustomers=useMemo(()=>{const q=customerPickerSearch.trim().toLo
 const legacyMonths=Number(plan.months||0),legacyMonthly=Number(plan.monthly||0),legacyPaidCount=Number(legacy.paid_count||0);
 const legacyReduction=Math.max(0,Number(legacy.reduction||0));
 const legacySchedule=Array.from({length:Math.max(0,Math.min(legacyMonths,120))},(_,i)=>({n:i+1,amt:Number((i===legacyMonths-1?Math.max(0,remainingAfterDown-i*legacyMonthly+legacyReduction):legacyMonthly).toFixed(2)),due_date:addMonth(legacy.purchase_date,i+1),done:i<legacyPaidCount})).filter(x=>x.amt>0);
-const legacyPaid=Number((Number(plan.down||0)+legacySchedule.filter(x=>x.done).reduce((a,x)=>a+x.amt,0)).toFixed(2));
-const legacyRemain=Number(legacySchedule.filter(x=>!x.done).reduce((a,x)=>a+x.amt,0).toFixed(2));
+const legacyPaid=Number((Number(plan.down||0)+legacySchedule.filter(x=>x.done).reduce((a,x)=>a+x.amt,0)+legacyReduction).toFixed(2));
+const legacyRemain=Number(Math.max(0,legacySchedule.filter(x=>!x.done).reduce((a,x)=>a+x.amt,0)-2*legacyReduction).toFixed(2));
 const legacyNext=legacySchedule.find(x=>!x.done);
 const reportRange=useMemo(()=>{const d=new Date(reportDate+'T12:00:00');let start=reportDate,end=reportDate;if(reportMode==='week'){const offset=(d.getDay()+6)%7;d.setDate(d.getDate()-offset);start=d.toISOString().slice(0,10);const e=new Date(d);e.setDate(e.getDate()+6);end=e.toISOString().slice(0,10)}else if(reportMode==='month'){start=reportDate.slice(0,7)+'-01';const e=new Date(start+'T12:00:00');e.setMonth(e.getMonth()+1);e.setDate(0);end=e.toISOString().slice(0,10)}return{start,end}},[reportDate,reportMode]);
 const reportSales=useMemo(()=>invoices.filter(iv=>iv.sale_date&&iv.sale_date>=reportRange.start&&iv.sale_date<=reportRange.end),[invoices,reportRange]);
