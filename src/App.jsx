@@ -169,7 +169,7 @@ function InvoiceWorkspace({ mode }) {
 }
 
 
-function InventoryWorkspace() {
+function InventoryWorkspace({isAdmin=false}) {
   const emptyForm={name:'',department:'',category:'',company:'',product_type:'',size:'',model:'',material:'',burners:'',finish:'',specifications:'',qty:'0',buy:'',sell:''};
   const [items,setItems]=useState([]);
   const [options,setOptions]=useState([]);
@@ -390,7 +390,7 @@ function InventoryWorkspace() {
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     <div className="section-heading inventory-list-heading"><div><h3>أصناف {activeDepartment}</h3><p>{filteredItems.length} صنف</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({...emptyForm,department:activeDepartment==='غير مصنف'?'':activeDepartment});setNameManual(false);}}>+ إضافة صنف</button></div>
-    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button></div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
+    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button className="refresh-button" style={{color:"#b91c1c",borderColor:"#fecaca"}} onClick={()=>deleteItem(x.id)}>حذف</button></>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
   </section>;
 }
 
@@ -741,7 +741,7 @@ export default function App() {
     async function readRole() {
       if (!session?.user?.id) { setIsAdmin(false); return; }
       const {data}=await supabase.from('profiles').select('role').eq('id',session.user.id).maybeSingle();
-      if(active) setIsAdmin(data?.role==='admin');
+      if(active){const role=String(data?.role||'').trim().toLocaleLowerCase('ar');setIsAdmin(['admin','administrator','owner','مدير','المدير'].includes(role));}
     }
     readRole();
     return ()=>{active=false;};
@@ -846,5 +846,5 @@ export default function App() {
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
-  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='suppliers' ? <SuppliersWorkspace supabase={supabase}/> : section==='inventory' ? <InventoryWorkspace/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} initialReportDate={dashboardToday} initialReportMode="day" initialCustomerId={overdueCustomerId}/> : section==='overdue' ? <OverdueWorkspace supabase={supabase} onOpenCustomer={id=>{setOverdueCustomerId(id);setSection('customers');}}/> : section==='daily' ? <DailyLedger supabase={supabase}/> : section==='farm' ? <FarmWorkspace supabase={supabase}/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
+  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='suppliers' ? <SuppliersWorkspace supabase={supabase}/> : section==='inventory' ? <InventoryWorkspace isAdmin={isAdmin}/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} isAdmin={isAdmin} initialReportDate={dashboardToday} initialReportMode="day" initialCustomerId={overdueCustomerId}/> : section==='overdue' ? <OverdueWorkspace supabase={supabase} onOpenCustomer={id=>{setOverdueCustomerId(id);setSection('customers');}}/> : section==='daily' ? <DailyLedger supabase={supabase}/> : section==='farm' ? <FarmWorkspace supabase={supabase}/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
 }
