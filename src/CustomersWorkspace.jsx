@@ -36,6 +36,8 @@ const deriveInstallmentRows=(schedule,paymentRows,invoiceRows=[])=>{
    result.push({...p,paidAmount,outstanding,isPaid,isPartial:paidAmount>0.005&&!isPaid,actualPaidAt:isPaid?(actualPaidAt||p.paid_at||null):null});
   }
  }
+ const adjustmentByInvoice=new Map(invoiceRows.map(iv=>[String(iv.id),Number(iv.adjustment||0)]));
+ for(const [key,adjustment] of adjustmentByInvoice){if(Math.abs(adjustment)<=0.005)continue;const last=result.filter(row=>String(row.invoice_id)===key&&row.outstanding>0.005).sort((a,b)=>Number(b.n)-Number(a.n))[0];if(!last)continue;last.amt=Number(Math.max(0,Number(last.amt||0)-2*adjustment).toFixed(2));last.outstanding=Number(Math.max(0,last.amt-Number(last.paidAmount||0)).toFixed(2));last.isPaid=last.outstanding<=0.005;last.isPartial=Number(last.paidAmount||0)>0.005&&!last.isPaid;}
  return result;
 };
 
