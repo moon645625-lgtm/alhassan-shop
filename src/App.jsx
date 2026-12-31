@@ -331,13 +331,6 @@ function InventoryWorkspace({isAdmin=false}) {
     setEditing(x.id);setNameManual(true);
     setForm({name:x.name||'',department:x.department||'',category:x.category||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
   }
-  async function deleteItem(id){
-    if(!isAdmin)return setError('حذف المنتجات متاح لحساب المدير فقط.');
-    const target=items.find(x=>String(x.id)===String(id));
-    if(!window.confirm('تأكيد حذف الصنف «'+(target?.name||id)+'» من المخزون نهائيًا؟'))return;
-    const {error:e}=await supabase.from('stock').delete().eq('id',id);
-    if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}
-  }
   const fields=[['company','الشركة'],['product_type','النوع'],['size','المقاس أو السعة'],['model','الموديل'],['material','الخامة'],['burners','عدد الشعلات'],['finish','التشطيب / السطح'],['specifications','مواصفات إضافية']];
   const departments=['أجهزة كهربائية','أدوات منزلية','مفروشات','غير مصنف'];
   const categories=[...new Set(items.filter(x=>(x.department||'غير مصنف')===activeDepartment).map(x=>x.category||x.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
@@ -392,7 +385,7 @@ function InventoryWorkspace({isAdmin=false}) {
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     <div className="section-heading inventory-list-heading"><div><h3>أصناف {activeDepartment}</h3><p>{filteredItems.length} صنف</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({...emptyForm,department:activeDepartment==='غير مصنف'?'':activeDepartment});setNameManual(false);}}>+ إضافة صنف</button></div>
-    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button className="refresh-button" style={{color:"#b91c1c",borderColor:"#fecaca"}} onClick={()=>deleteItem(x.id)}>حذف</button></>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
+    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
   </section>;
 }
 
