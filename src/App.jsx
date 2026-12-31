@@ -464,7 +464,9 @@ export default function App() {
   const [dashboard,setDashboard]=useState({sales:0,yesterdaySales:0,salesCount:0,customers:0,dueCount:0,dueAmount:0,overdueCount:0,overdueAmount:0,dueRows:[],monthCollection:0,previousMonthCollection:0,chart:[],loading:true,error:''});
   const [dashboardPeriod,setDashboardPeriod]=useState('day');
   const [dashboardSearch,setDashboardSearch]=useState('');
-  const [dashboardSearchOpen,setDashboardSearchOpen]=useState(false);\n  const [dashboardCustomers,setDashboardCustomers]=useState([]);\n  const [dashboardInvoices,setDashboardInvoices]=useState([]);
+  const [dashboardSearchOpen,setDashboardSearchOpen]=useState(false);
+  const [dashboardCustomers,setDashboardCustomers]=useState([]);
+  const [dashboardInvoices,setDashboardInvoices]=useState([]);
   const dashboardToday=(()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)})();
   useEffect(()=>{const onPrompt=e=>{e.preventDefault();setInstallPrompt(e);setInstallHelpVisible(true);};const onInstalled=()=>{setAppInstalled(true);setInstallPrompt(null);setInstallHelpVisible(false);};window.addEventListener('beforeinstallprompt',onPrompt);window.addEventListener('appinstalled',onInstalled);return()=>{window.removeEventListener('beforeinstallprompt',onPrompt);window.removeEventListener('appinstalled',onInstalled);};},[]);
   async function installApp(){if(!installPrompt)return;installPrompt.prompt();try{await installPrompt.userChoice;}catch{}setInstallPrompt(null);}
