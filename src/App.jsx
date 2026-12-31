@@ -332,7 +332,9 @@ function InventoryWorkspace({isAdmin=false}) {
     setForm({name:x.name||'',department:x.department||'',category:x.category||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
   }
   async function deleteItem(id){
-    if(!window.confirm('حذف الصنف من المخزون؟'))return;
+    if(!isAdmin)return setError('حذف المنتجات متاح لحساب المدير فقط.');
+    const target=items.find(x=>String(x.id)===String(id));
+    if(!window.confirm('تأكيد حذف الصنف «'+(target?.name||id)+'» من المخزون نهائيًا؟'))return;
     const {error:e}=await supabase.from('stock').delete().eq('id',id);
     if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}
   }
