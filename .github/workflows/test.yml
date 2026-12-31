@@ -1,0 +1,17 @@
+name: Actions Startup Test
+
+on:
+  push:
+    paths:
+      - ".github/workflows/test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Print hello
+        run: echo hello
