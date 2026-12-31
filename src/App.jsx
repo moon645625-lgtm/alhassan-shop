@@ -169,7 +169,7 @@ function InvoiceWorkspace({ mode }) {
 }
 
 
-function InventoryWorkspace() {
+function InventoryWorkspace({isAdmin=false}) {
   const emptyForm={name:'',department:'',category:'',company:'',product_type:'',size:'',model:'',material:'',burners:'',finish:'',specifications:'',qty:'0',buy:'',sell:''};
   const [items,setItems]=useState([]);
   const [options,setOptions]=useState([]);
@@ -331,11 +331,6 @@ function InventoryWorkspace() {
     setEditing(x.id);setNameManual(true);
     setForm({name:x.name||'',department:x.department||'',category:x.category||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
   }
-  async function deleteItem(id){
-    if(!window.confirm('حذف الصنف من المخزون؟'))return;
-    const {error:e}=await supabase.from('stock').delete().eq('id',id);
-    if(e)setError(e.message);else{setNotice('تم حذف الصنف.');await load();}
-  }
   const fields=[['company','الشركة'],['product_type','النوع'],['size','المقاس أو السعة'],['model','الموديل'],['material','الخامة'],['burners','عدد الشعلات'],['finish','التشطيب / السطح'],['specifications','مواصفات إضافية']];
   const departments=['أجهزة كهربائية','أدوات منزلية','مفروشات','غير مصنف'];
   const categories=[...new Set(items.filter(x=>(x.department||'غير مصنف')===activeDepartment).map(x=>x.category||x.cat).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
@@ -390,7 +385,7 @@ function InventoryWorkspace() {
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     <div className="section-heading inventory-list-heading"><div><h3>أصناف {activeDepartment}</h3><p>{filteredItems.length} صنف</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({...emptyForm,department:activeDepartment==='غير مصنف'?'':activeDepartment});setNameManual(false);}}>+ إضافة صنف</button></div>
-    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions"><button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button></div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
+    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
   </section>;
 }
 
@@ -421,7 +416,7 @@ function OverdueWorkspace({supabase,onOpenCustomer}) {
   const scheduleRows=[];for(const [key,schedule] of byInvoice){let credit=paidByInvoice.get(key)||0;schedule.sort((x,y)=>Number(x.n)-Number(y.n)||String(x.due_date).localeCompare(String(y.due_date)));const localRows=[];for(const p of schedule){const amount=Number(p.amt||0);const paidAmount=Number(Math.min(amount,Math.max(0,credit)).toFixed(2));credit=Number(Math.max(0,credit-paidAmount).toFixed(2));const outstanding=Number(Math.max(0,amount-paidAmount).toFixed(2));localRows.push({...p,paidAmount,outstanding,isPaid:outstanding<=0.005,isPartial:paidAmount>0.005&&outstanding>0.005});}const invoice=(a.data||[]).find(x=>String(x.id)===key);const adjustment=Number(invoice?.adjustment||0);if(Math.abs(adjustment)>0.005){const last=localRows.filter(x=>x.outstanding>0.005).sort((x,y)=>Number(y.n)-Number(x.n))[0];if(last){last.amt=Number(Math.max(0,last.amt-2*adjustment).toFixed(2));last.outstanding=Number(Math.max(0,last.amt-last.paidAmount).toFixed(2));last.isPaid=last.outstanding<=0.005;last.isPartial=last.paidAmount>0.005&&!last.isPaid;}}scheduleRows.push(...localRows);}
   const invoices=a.data||[],customers=b.data||[],groups=new Map();
   for(const p of scheduleRows){if(p.outstanding<=0.005||p.due_date>=today)continue;const iv=invoices.find(x=>String(x.id)===String(p.invoice_id));if(!iv)continue;const k=String(iv.id);if(!groups.has(k))groups.set(k,{iv,amount:0,oldest:p.due_date});const g=groups.get(k);g.amount+=p.outstanding;if(p.due_date<g.oldest)g.oldest=p.due_date;}
-  const result=[...groups.values()].filter(x=>x.amount>0.005).map(x=>{const customer=customers.find(v=>String(v.id)===String(x.iv.customer_id));const paymentsTotal=(d.data||[]).filter(p=>String(p.invoice_id)===String(x.iv.id)).reduce((s,p)=>s+Number(p.amount||0),0);const remaining=Math.max(0,Number(x.iv.price||0)-Number(x.iv.down||0)-paymentsTotal-Number(x.iv.adjustment||0));return {...x,customer,remaining};}).sort((x,y)=>String(x.oldest).localeCompare(String(y.oldest))||Number(x.iv.id)-Number(y.iv.id));
+  const result=[...groups.values()].filter(x=>x.amount>0.005).map(x=>{const customer=customers.find(v=>String(v.id)===String(x.iv.customer_id));const paymentsTotal=(d.data||[]).filter(p=>String(p.invoice_id)===String(x.iv.id)).reduce((s,p)=>s+Number(p.amount||0),0);const remaining=Math.max(0,Number(x.iv.price||0)-Number(x.iv.down||0)-paymentsTotal+Number(x.iv.adjustment||0));return {...x,customer,remaining};}).sort((x,y)=>String(x.oldest).localeCompare(String(y.oldest))||Number(x.iv.id)-Number(y.iv.id));
   setRows(result);setLoading(false);
  }
  useEffect(()=>{load();},[]);
@@ -741,7 +736,7 @@ export default function App() {
     async function readRole() {
       if (!session?.user?.id) { setIsAdmin(false); return; }
       const {data}=await supabase.from('profiles').select('role').eq('id',session.user.id).maybeSingle();
-      if(active) setIsAdmin(data?.role==='admin');
+      if(active){const role=String(data?.role||'').trim().toLocaleLowerCase('ar');setIsAdmin(['admin','administrator','owner','مدير','المدير'].includes(role));}
     }
     readRole();
     return ()=>{active=false;};
@@ -846,5 +841,5 @@ export default function App() {
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
-  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='suppliers' ? <SuppliersWorkspace supabase={supabase}/> : section==='inventory' ? <InventoryWorkspace/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} initialReportDate={dashboardToday} initialReportMode="day" initialCustomerId={overdueCustomerId}/> : section==='overdue' ? <OverdueWorkspace supabase={supabase} onOpenCustomer={id=>{setOverdueCustomerId(id);setSection('customers');}}/> : section==='daily' ? <DailyLedger supabase={supabase}/> : section==='farm' ? <FarmWorkspace supabase={supabase}/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
+  </div> : section==='sales' ? <InvoiceWorkspace mode="sale"/> : section==='purchases' ? <InvoiceWorkspace mode="purchase"/> : section==='suppliers' ? <SuppliersWorkspace supabase={supabase}/> : section==='inventory' ? <InventoryWorkspace isAdmin={isAdmin}/> : section==='cash' ? <CashWorkspace supabase={supabase}/> : section==='customers' ? <CustomersWorkspace supabase={supabase} isAdmin={isAdmin} initialReportDate={dashboardToday} initialReportMode="day" initialCustomerId={overdueCustomerId}/> : section==='overdue' ? <OverdueWorkspace supabase={supabase} onOpenCustomer={id=>{setOverdueCustomerId(id);setSection('customers');}}/> : section==='daily' ? <DailyLedger supabase={supabase}/> : section==='farm' ? <FarmWorkspace supabase={supabase}/> : <div className="empty-panel"><h2>{items.find(x=>x.id===section)?.label}</h2><p>القسم جاهز لاستكمال ربطه بقاعدة البيانات.</p></div>}</main></div>;
 }
