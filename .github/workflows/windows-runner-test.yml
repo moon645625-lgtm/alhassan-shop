@@ -1,0 +1,17 @@
+name: Windows Runner Startup Test
+
+on:
+  push:
+    paths:
+      - ".github/workflows/windows-runner-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hello-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Print hello
+        run: echo hello
