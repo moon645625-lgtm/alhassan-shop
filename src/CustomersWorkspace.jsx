@@ -136,6 +136,7 @@ async function saveCustomer(e){
  F({name:'',phone:'',address:'',national_id:''});SETCountry('');SETNewCountry('');SETCountryMode('existing');SCF(false);N('تمت إضافة العميل.');await load();
 }
 async function deleteCustomer(){
+ if(!isAdmin)return E('حذف العملاء متاح لحساب المدير فقط.');
  if(!selectedCustomer||!selected)return;
  const customerName=selected.c.name||'العميل بدون اسم';
  if(!window.confirm('تأكيد حذف العميل «'+customerName+'» نهائيًا؟\\nلن يتم الحذف إلا إذا لم تكن له أي عمليات أو أقساط أو دفعات أو حركات مالية.'))return;
@@ -262,6 +263,7 @@ async function savePlan(e){
  }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
 }
 async function deleteInvoice(iv){
+ if(!isAdmin)return E('حذف الفواتير متاح لحساب المدير فقط.');
  const linkedPayments=payments.filter(p=>String(p.invoice_id)===String(iv.id));
  const linkedInstallments=inst.filter(p=>String(p.invoice_id)===String(iv.id));
  if(!window.confirm('تأكيد حذف الفاتورة رقم '+iv.id+' نهائيًا؟ سيتم حذف '+linkedInstallments.length+' قسط و'+linkedPayments.length+' دفعة وبنود المنتجات وحركة المقدم المرتبطة بها. لا يمكن التراجع عن ذلك.'))return;
