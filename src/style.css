@@ -473,3 +473,21 @@
 .farm-entry-form .inventory-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .farm-entry-form .inventory-form-grid label:last-child{grid-column:1/-1}
 @media(max-width:700px){.farm-crop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.farm-ledger-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.farm-ledger-tabs button{padding:9px 6px;font-size:13px}.farm-entry-form .inventory-form-grid{grid-template-columns:1fr}.farm-entry-form .inventory-form-grid label:last-child{grid-column:auto}.farm-crop-card{padding:12px}}
+
+
+/* Arabic UI numeric bidi correction: keep digit runs in natural order
+   without changing the surrounding RTL layout or any application logic. */
+:where(td, th) {
+  unicode-bidi: plaintext;
+  font-variant-numeric: tabular-nums;
+}
+:where(.stat, .dashboard-card, .daily-stats, .supplier-totals, .farm-crop-card, .customer-compact-balance)
+  :where(strong, b, span, small) {
+  unicode-bidi: plaintext;
+  font-variant-numeric: tabular-nums;
+}
+input[type="number"] {
+  direction: ltr;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
