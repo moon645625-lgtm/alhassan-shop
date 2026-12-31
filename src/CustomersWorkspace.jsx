@@ -262,14 +262,18 @@ async function savePlan(e){
  }catch(e){E(e.message||'تعذر حفظ التقسيط.')}finally{B(false)}
 }
 async function deleteInvoice(iv){
- if(!window.confirm('تأكيد حذف الفاتورة رقم '+iv.id+'؟ سيتم حذف الأقساط وبنود المنتجات التابعة لها.'))return;
+ const linkedPayments=payments.filter(p=>String(p.invoice_id)===String(iv.id));
+ const linkedInstallments=inst.filter(p=>String(p.invoice_id)===String(iv.id));
+ if(!window.confirm('تأكيد حذف الفاتورة رقم '+iv.id+' نهائيًا؟ سيتم حذف '+linkedInstallments.length+' قسط و'+linkedPayments.length+' دفعة وبنود المنتجات وحركة المقدم المرتبطة بها. لا يمكن التراجع عن ذلك.'))return;
  B(true);E('');N('');
  try{
-  let r=await supabase.from('installments').delete().eq('invoice_id',iv.id);if(r.error)throw r.error;
+  let r=await supabase.from('payments').delete().eq('invoice_id',iv.id);if(r.error)throw r.error;
+  r=await supabase.from('installments').delete().eq('invoice_id',iv.id);if(r.error)throw r.error;
   r=await supabase.from('invoice_items').delete().eq('invoice_id',iv.id);if(r.error)throw r.error;
+  r=await supabase.from('cash').delete().eq('description','مقدم فاتورة تقسيط رقم '+iv.id);if(r.error)throw r.error;
   r=await supabase.from('invoices').delete().eq('id',iv.id);if(r.error)throw r.error;
-  N('تم حذف الفاتورة.');OI(null);await load();
- }catch(err){E(err.message||'تعذر حذف الفاتورة.')}finally{B(false)}
+  N('تم حذف الفاتورة وسجلات أقساطها ودفعاتها وحركة المقدم المرتبطة بها.');OI(null);await load();
+ }catch(err){E(err.message||'تعذر حذف الفاتورة. راجع السجلات المرتبطة قبل إعادة المحاولة.')}finally{B(false)}
 }
 async function deleteInvoiceProduct(iv,product){
  if(!window.confirm('تأكيد حذف المنتج «'+product.product_name+'» من الفاتورة؟'))return;
