@@ -794,9 +794,9 @@ export default function App() {
   </form></main>;
 
   const searchQuery=dashboardSearch.trim().toLocaleLowerCase('ar');
-  const searchDigits=dashboardSearch.replace(/\\D/g,'');
+  const searchDigits=dashboardSearch.replace(/\D/g,'');
   const quickSearchResults=searchQuery?[
-    ...dashboardCustomers.filter(c=>String(c.name||'').toLocaleLowerCase('ar').includes(searchQuery)||(searchDigits&&String(c.phone||'').replace(/\\D/g,'').includes(searchDigits))).slice(0,5).map(c=>({kind:'customer',id:c.id,label:c.name||'عميل',sub:c.phone||'فتح ملف العميل',customerId:c.id})),
+    ...dashboardCustomers.filter(c=>String(c.name||'').toLocaleLowerCase('ar').includes(searchQuery)||(searchDigits&&String(c.phone||'').replace(/\D/g,'').includes(searchDigits))).slice(0,5).map(c=>({kind:'customer',id:c.id,label:c.name||'عميل',sub:c.phone||'فتح ملف العميل',customerId:c.id})),
     ...dashboardInvoices.filter(v=>String(v.id)===dashboardSearch||String(v.id).includes(dashboardSearch)).slice(0,5).map(v=>({kind:'invoice',id:v.id,label:'فاتورة رقم '+v.id,sub:v.customer_name||dashboardCustomers.find(c=>String(c.id)===String(v.customer_id))?.name||'فتح ملف الفاتورة',customerId:v.customer_id}))
   ].slice(0,7):[];
   const items = [{id:'overview',label:'الرئيسية',icon:Package},{id:'sales',label:'فاتورة البيع',icon:ShoppingCart},{id:'purchases',label:'فاتورة الشراء',icon:Package},{id:'suppliers',label:'الموردين',icon:Truck},{id:'customers',label:'العملاء والأقساط',icon:Users},{id:'overdue',label:'المتأخرات',icon:AlertCircle},{id:'cash',label:'الخزينة',icon:Wallet},{id:'daily',label:'اليومية',icon:CalendarDays},{id:'farm',label:'الأرض الزراعية',icon:Sprout},{id:'inventory',label:'المخزون',icon:Package},{id:'settings',label:'الإعدادات',icon:Settings}];
