@@ -370,10 +370,10 @@ async function saveInvoiceEdit(iv){
   EInvoice(null);IEDraft([]);N('تم تعديل الفاتورة وبنود المنتجات والمقدم، مع الحفاظ على الدفعات المسجلة.');
  }catch(err){E(err.message||'تعذر تعديل الفاتورة.')}finally{B(false)}
 }
-async function recalculateInvoice(iv){
+async function recalculateInvoice(iv,ask=true){
  if(!isAdmin)return E('إعادة حساب الفاتورة متاحة لحساب المدير فقط.');
  if(!iv?.id)return;
- if(!window.confirm('إعادة حساب الفاتورة رقم '+iv.id+'؟ سيتم ضبط المتبقي والأقساط غير المسددة طبقًا للإجمالي والمقدم والدفعات وفرق المدفوع، دون تغيير سجل الدفعات.'))return;
+ if(ask&&!window.confirm('إعادة حساب الفاتورة رقم '+iv.id+'؟ سيتم ضبط المتبقي والأقساط غير المسددة طبقًا للإجمالي والمقدم والدفعات وفرق المدفوع، دون تغيير سجل الدفعات.'))return false;
  E('');N('');B(true);
  try{
   const [invoiceResult,paymentResult,installmentResult]=await Promise.all([
@@ -407,35 +407,25 @@ async function recalculateInvoice(iv){
   const refreshed=await load();
   if(!refreshed?.ok)throw new Error('تم تحديث الحساب لكن تعذر تحديث العرض: '+(refreshed?.error||'خطأ غير معروف'));
   N(freshInstallments.length?'تمت إعادة حساب المتبقي وجدول الأقساط مع الحفاظ على الدفعات المسجلة.':'تمت إعادة حساب المتبقي. لا يوجد جدول أقساط مرتبط بهذه الفاتورة.');
- }catch(err){E('تعذر إعادة حساب الفاتورة: '+(err.message||'خطأ غير معروف'));}
+  return true;
+ }catch(err){E('تعذر إعادة حساب الفاتورة: '+(err.message||'خطأ غير معروف'));return false;}
  finally{B(false)}
 }
 async function saveInvoiceAdjustment(iv){
  const raw=String(adjustmentDraft).trim();
  if(raw===''||!Number.isFinite(Number(raw)))return E('اكتب قيمة صحيحة لفرق المدفوع سابقًا.');
  const adjustment=Number(Number(raw).toFixed(2));
- const previousAdjustment=Number(iv.adjustment||0);
- const delta=Number((adjustment-previousAdjustment).toFixed(2));
- const unpaid=scheduleRows.filter(p=>String(p.invoice_id)===String(iv.id)&&p.outstanding>0.005).sort((a,b)=>Number(a.n)-Number(b.n));
- if(!unpaid.length&&delta!==0)return E('لا توجد أقساط غير مسددة لترحيل فرق المدفوع إليها.');
- const last=unpaid[unpaid.length-1]||null;
- const nextLast=last?Number((Number(last.amt||0)+delta).toFixed(2)):0;
- const nextStoredLast=last?Number((Number(last.amt||0)+2*previousAdjustment+3*delta).toFixed(2)):0;
- if(last&&nextLast<Number(last.paidAmount||0)-0.005)return E('قيمة فرق المدفوع أكبر من المتبقي في القسط الأخير.');
- const remain=invoiceRemaining({...iv,adjustment},payments);
- if(remain<0)return E('المتبقي لا يمكن أن يكون سالبًا.');
+ const rawRemain=Number((Number(iv.price||0)-Number(iv.down||0)-invoicePaymentTotal(payments,iv.id)+adjustment).toFixed(2));
+ if(rawRemain< -0.005)return E('قيمة الفرق أكبر من الرصيد المتاح؛ لا يمكن أن يصبح المتبقي سالبًا.');
  E('');N('');B(true);
  try{
-  if(last&&delta!==0){
-   const{error}=await supabase.from('installments').update({amt:nextStoredLast}).eq('id',last.id).eq('invoice_id',iv.id);
-   if(error)throw error;
-  }
-  const{error}=await supabase.from('invoices').update({adjustment,remain}).eq('id',iv.id);
+  const{error}=await supabase.from('invoices').update({adjustment,remain:Math.max(0,rawRemain)}).eq('id',iv.id);
   if(error)throw error;
-  const refreshed=await load();
-  if(!refreshed?.ok)throw new Error('تم حفظ الفرق لكن تعذر تحديث العرض: '+(refreshed?.error||'خطأ غير معروف'));
-  EAI(null);AD('0');N('تم حفظ فرق المدفوع وزيادة المتبقي وفق المعادلة الصحيحة.');
- }catch(err){E(err.message||'تعذر حفظ فرق المدفوع سابقًا.')}finally{B(false)}
+  const recalculated=await recalculateInvoice({...iv,adjustment},false);
+  if(!recalculated)throw new Error('تم حفظ قيمة الفرق لكن تعذر إعادة بناء جدول الأقساط؛ راجع الفاتورة قبل اعتمادها.');
+  EAI(null);AD('0');N('تم حفظ فرق المدفوع وإعادة حساب المتبقي والأقساط دون اعتباره مبلغًا محصلًا.');
+ }catch(err){E(err.message||'تعذر حفظ فرق المدفوع سابقًا.');}
+ finally{B(false)}
 }
 async function saveInstallment(p,iv){
  const amt=Number(installmentDraft.amt),dueDate=installmentDraft.due_date;
