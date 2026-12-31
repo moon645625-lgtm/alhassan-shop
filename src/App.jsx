@@ -474,7 +474,7 @@ export default function App() {
   useEffect(()=>{let active=true;if(!session?.user||!supabase)return;
     async function loadDashboard(){
       const [legacySalesRes,newSalesRes,customersRes,instRes,paymentsRes,cashRes]=await Promise.all([
-        supabase.from('invoices').select('id,customer_id,price,sale_date'),
+        supabase.from('invoices').select('id,customer_id,price,down,adjustment,sale_date'),
         supabase.from('sale_invoices').select('id,customer_id,customer_name,total,created_at'),
         supabase.from('customers').select('id,name,phone'),
         supabase.from('installments').select('invoice_id,n,amt,due_date'),
@@ -510,21 +510,16 @@ export default function App() {
       for(const installment of instRes.data||[]){if(Number(installment.n)<=0)continue;const key=String(installment.invoice_id);if(!schedulesByInvoice.has(key))schedulesByInvoice.set(key,[]);schedulesByInvoice.get(key).push(installment);}
       const dueRows=[];
       for(const [invoiceId,rows] of schedulesByInvoice){
-        let credit=paidByInvoice.get(invoiceId)||0;
-        rows.sort((a,b)=>Number(a.n)-Number(b.n));
-        for(const installment of rows){
-          const amount=Number(installment.amt||0);
-          const paid=Math.min(amount,Math.max(0,credit));credit=Math.max(0,credit-paid);
-          const outstanding=Math.max(0,amount-paid);
-          if(outstanding>0.005&&installment.due_date&&installment.due_date<=dashboardToday){
-            const daysLate=Math.max(0,Math.floor((today-new Date(installment.due_date+'T00:00:00'))/86400000));
-            const invoice=(legacySalesRes.data||[]).find(x=>String(x.id)===invoiceId);
-            const customer=customerById.get(String(invoice?.customer_id));
-            dueRows.push({invoiceId,customerId:invoice?.customer_id,customerName:customer?.name||'عميل غير معروف',dueDate:installment.due_date,daysLate,amount:outstanding});
-          }
-        }
-      }
-      dueRows.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||b.amount-a.amount);
+         let credit=paidByInvoice.get(invoiceId)||0;
+         rows.sort((a,b)=>Number(a.n)-Number(b.n));
+         const calculated=rows.map(installment=>{const amount=Number(installment.amt||0);const paid=Math.min(amount,Math.max(0,credit));credit=Math.max(0,credit-paid);return {...installment,amount,paid,outstanding:Math.max(0,amount-paid)};});
+         const invoice=(legacySalesRes.data||[]).find(x=>String(x.id)===invoiceId);
+         const adjustment=Number(invoice?.adjustment||0);
+         if(Math.abs(adjustment)>0.005){const last=calculated.filter(x=>x.outstanding>0.005).sort((a,b)=>Number(b.n)-Number(a.n))[0];if(last){last.amount=Number(Math.max(0,last.amount-2*adjustment).toFixed(2));last.outstanding=Number(Math.max(0,last.amount-last.paid).toFixed(2));}}
+         const customer=customerById.get(String(invoice?.customer_id));
+         for(const installment of calculated){if(installment.outstanding>0.005&&installment.due_date&&installment.due_date<=dashboardToday){const daysLate=Math.max(0,Math.floor((today-new Date(installment.due_date+'T00:00:00'))/86400000));dueRows.push({invoiceId,customerId:invoice?.customer_id,customerName:customer?.name||'عميل غير معروف',dueDate:installment.due_date,daysLate,amount:installment.outstanding});}}
+       }
+       dueRows.sort((a,b)=>a.dueDate.localeCompare(b.dueDate)||b.amount-a.amount);
       let chart=[];
       if(dashboardPeriod==='day'){
         chart=Array.from({length:7},(_,i)=>{const date=shiftDays(today,-6+i);return {label:new Date(date+'T00:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'short'}),value:allSales.filter(x=>x.date===date).reduce((s,x)=>s+x.amount,0)};});
