@@ -15,7 +15,7 @@ const anchoredMonth=(purchaseDate,n)=>{const base=new Date(purchaseDate+'T12:00:
 const nextMonthlyDue=(firstDueDate,dueDay)=>{if(!firstDueDate)return null;const base=new Date(firstDueDate+'T12:00:00');const day=Math.max(1,Math.min(31,Number(dueDay)||base.getDate()));let d=new Date(base.getFullYear(),base.getMonth(),1,12);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));while(d.toISOString().slice(0,10)<=today()){d=new Date(d.getFullYear(),d.getMonth()+1,1,12);d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));}return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const overdueDays=(dueDate,paidDate)=>{if(!dueDate)return 0;const end=paidDate||today();return Math.max(0,Math.floor((new Date(end+'T00:00:00')-new Date(dueDate+'T00:00:00'))/86400000))};
 const invoicePaymentTotal=(list,invoiceId)=>list.filter(p=>String(p.invoice_id)===String(invoiceId)).reduce((sum,p)=>sum+Number(p.amount||0),0);
-const invoiceRemaining=(iv,list)=>Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-invoicePaymentTotal(list,iv.id)-Number(iv.adjustment||0)).toFixed(2));
+const invoiceRemaining=(iv,list)=>Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-invoicePaymentTotal(list,iv.id)+Number(iv.adjustment||0)).toFixed(2));
 const deriveInstallmentRows=(schedule,paymentRows,invoiceRows=[])=>{
  const byInvoice=new Map(),paymentsByInvoice=new Map();
  for(const p of schedule){if(Number(p.n)<=0)continue;const key=String(p.invoice_id);if(!byInvoice.has(key))byInvoice.set(key,[]);byInvoice.get(key).push(p);}
@@ -107,7 +107,7 @@ const rows=useMemo(()=>customers.map(c=>{
  const inv=invoices.filter(x=>String(x.customer_id)===String(c.id));const ids=new Set(inv.map(x=>String(x.id)));
  const ps=scheduleRows.filter(x=>ids.has(String(x.invoice_id)));const total=inv.reduce((s,x)=>s+Number(x.price||0),0);
  const remain=inv.reduce((s,x)=>s+invoiceRemaining(x,payments),0);
- const paid=inv.reduce((s,x)=>s+Number(x.down||0)+invoicePaymentTotal(payments,x.id)+Number(x.adjustment||0),0);
+ const paid=inv.reduce((s,x)=>s+Number(x.down||0)+invoicePaymentTotal(payments,x.id),0);
  const next=ps.filter(x=>x.outstanding>0.005).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;
  return {c,inv,ps,total,paid,remain,next};
 }).filter(x=>(!searchName.trim()||String(x.c.name||'').toLowerCase().includes(searchName.trim().toLowerCase()))&&(!searchPhone.trim()||String(x.c.phone||'').includes(searchPhone.trim()))&&(!searchAddress.trim()||String(x.c.address||'').toLowerCase().includes(searchAddress.trim().toLowerCase()))&&(!searchNationalId.trim()||String(x.c.national_id||'').includes(searchNationalId.trim()))),[customers,invoices,scheduleRows,payments,searchName,searchPhone,searchAddress,searchNationalId]);
@@ -140,64 +140,45 @@ async function deleteCustomer(){
  if(!selectedCustomer||!selected)return;
  const customerName=selected.c.name||'العميل بدون اسم';
  B(true);E('');N('');
- let stage='قراءة البيانات المرتبطة';
  try{
   const [invoiceRows,saleRows,dailyRows,noticeRows]=await Promise.all([
-   supabase.from('invoices').select('id,item').eq('customer_id',selectedCustomer),
+   supabase.from('invoices').select('id').eq('customer_id',selectedCustomer),
    supabase.from('sale_invoices').select('id').eq('customer_id',selectedCustomer),
-   supabase.from('daily_entries').select('*').eq('customer_id',selectedCustomer),
+   supabase.from('daily_entries').select('id').eq('customer_id',selectedCustomer),
    supabase.from('customer_notices').select('id').eq('customer_id',selectedCustomer)
   ]);
   for(const result of [invoiceRows,saleRows,dailyRows,noticeRows])if(result.error)throw result.error;
-  const invoiceIds=(invoiceRows.data||[]).map(x=>x.id),saleIds=(saleRows.data||[]).map(x=>x.id);
-  const saleLines=saleIds.length?await supabase.from('sale_items').select('stock_id,quantity').in('sale_invoice_id',saleIds):{data:[],error:null};
-  if(saleLines.error)throw saleLines.error;
-  const invoiceNames=(invoiceRows.data||[]).map(x=>'#'+x.id+' ('+(x.item||'بدون اسم')+')').join('، ')||'لا توجد';
-  const saleNames=saleIds.map(x=>'#'+x).join('، ')||'لا توجد';
-  const paymentCount=payments.filter(p=>invoiceIds.map(String).includes(String(p.invoice_id))).length;
-  const installmentCount=inst.filter(p=>invoiceIds.map(String).includes(String(p.invoice_id))).length;
-  const dailyCount=(dailyRows.data||[]).length,noticeCount=(noticeRows.data||[]).length;
-  const saleLineCount=(saleLines.data||[]).length;
-  const summary='سيتم حذف العميل «'+customerName+'» وكل البيانات المرتبطة به نهائيًا:\\nفواتير التقسيط: '+invoiceNames+'\\nفواتير البيع: '+saleNames+'\\nالأقساط: '+installmentCount+'، الدفعات: '+paymentCount+'\\nحركات اليومية: '+dailyCount+'، الإنذارات: '+noticeCount+'\\nبنود فواتير البيع: '+saleLineCount+'\\nسيتم إعادة الكميات المباعة إلى المخزون قبل حذف فواتير البيع. لا يمكن التراجع.';
-  if(!window.confirm(summary))return;
-  const stockTotals=new Map();
-  for(const line of saleLines.data||[])if(line.stock_id&&Number(line.quantity)>0)stockTotals.set(String(line.stock_id),(stockTotals.get(String(line.stock_id))||0)+Number(line.quantity));
-  stage='إعادة كميات البيع إلى المخزون';
-  for(const [stockId,quantity] of stockTotals){
-   const stock=await supabase.from('stock').select('qty').eq('id',stockId).maybeSingle();
-   if(stock.error)throw stock.error;
-   if(stock.data){const restored=await supabase.from('stock').update({qty:Number(stock.data.qty||0)+quantity}).eq('id',stockId);if(restored.error)throw restored.error;}
-  }
-  stage='حذف حركات اليومية المرتبطة';
-  let result=await supabase.from('daily_entries').delete().eq('customer_id',selectedCustomer);if(result.error)throw result.error;
-  stage='حذف دفعات فواتير التقسيط';
-  if(invoiceIds.length){result=await supabase.from('payments').delete().in('invoice_id',invoiceIds);if(result.error)throw result.error;}
-  stage='حذف أقساط وبنود فواتير التقسيط';
+  const invoiceIds=(invoiceRows.data||[]).map(x=>x.id);
+  let paymentRows={data:[],error:null},installmentRows={data:[],error:null};
   if(invoiceIds.length){
-   result=await supabase.from('installments').delete().in('invoice_id',invoiceIds);if(result.error)throw result.error;
-   result=await supabase.from('invoice_items').delete().in('invoice_id',invoiceIds);if(result.error)throw result.error;
+   [paymentRows,installmentRows]=await Promise.all([
+    supabase.from('payments').select('id').in('invoice_id',invoiceIds),
+    supabase.from('installments').select('id').in('invoice_id',invoiceIds)
+   ]);
   }
-  stage='حذف فواتير التقسيط';
-  if(invoiceIds.length){result=await supabase.from('invoices').delete().in('id',invoiceIds);if(result.error)throw result.error;}
-  stage='حذف بنود وفواتير البيع';
-  if(saleIds.length){
-   result=await supabase.from('sale_items').delete().in('sale_invoice_id',saleIds);if(result.error)throw result.error;
-   result=await supabase.from('sale_invoices').delete().in('id',saleIds);if(result.error)throw result.error;
+  if(paymentRows.error)throw paymentRows.error;
+  if(installmentRows.error)throw installmentRows.error;
+  const linked={
+   'فواتير التقسيط':(invoiceRows.data||[]).length,
+   'فواتير البيع':(saleRows.data||[]).length,
+   'الأقساط':(installmentRows.data||[]).length,
+   'الدفعات':(paymentRows.data||[]).length,
+   'حركات اليومية':(dailyRows.data||[]).length,
+   'الإنذارات':(noticeRows.data||[]).length
+  };
+  const existing=Object.entries(linked).filter(([,count])=>count>0);
+  if(existing.length){
+   const details=existing.map(([label,count])=>label+': '+count).join('، ');
+   E('لا يمكن حذف العميل «'+customerName+'» لوجود بيانات مرتبطة به ('+details+'). لم يتم حذف أو تعديل أي بيانات.');
+   return;
   }
-  stage='حذف الإنذارات وحركات المقدم';
-  result=await supabase.from('customer_notices').delete().eq('customer_id',selectedCustomer);if(result.error)throw result.error;
-  for(const id of invoiceIds){result=await supabase.from('cash').delete().eq('description','مقدم فاتورة تقسيط رقم '+id);if(result.error)throw result.error;}
-  for(const id of saleIds){
-   for(const prefix of ['فاتورة كاش رقم '+id+'%','مقدم فاتورة تقسيط رقم '+id+'%']){
-    result=await supabase.from('cash').delete().like('description',prefix);if(result.error)throw result.error;
-   }
-  }
-  stage='حذف سجل العميل';
-  result=await supabase.from('customers').delete().eq('id',selectedCustomer);if(result.error)throw result.error;
+  if(!window.confirm('تأكيد حذف العميل «'+customerName+'»؟ لا توجد له أي فواتير أو أقساط أو دفعات أو سجلات مرتبطة.'))return;
+  const{error}=await supabase.from('customers').delete().eq('id',selectedCustomer);
+  if(error)throw error;
   SC(null);OI(null);DII(null);DT('invoices');IFL('all');
-  N('تم حذف العميل «'+customerName+'» وكل عملياته وأقساطه ودفعاته وحركاته المرتبطة، مع إعادة كميات البيع للمخزون.');
+  N('تم حذف العميل «'+customerName+'»؛ لم تكن له أي بيانات مرتبطة.');
   await load();
- }catch(err){E('توقف حذف العميل أثناء مرحلة «'+stage+'»: '+(err.message||'خطأ غير معروف')+'. راجع البيانات قبل إعادة المحاولة؛ لم يتم ضمان التراجع التلقائي عن الخطوات السابقة.');}
+ }catch(err){E('تعذر التحقق من بيانات العميل أو حذفه: '+(err.message||'خطأ غير معروف')+'. لم ينفذ البرنامج أي حذف للبيانات المرتبطة.');}
  finally{B(false)}
 }
 async function updateCustomer(e){
@@ -351,7 +332,7 @@ async function saveInvoiceEdit(iv){
  const total=Number(draft.reduce((s,p)=>s+p.price,0).toFixed(2));
  const down=Number(draft.reduce((s,p)=>s+p.down_payment,0).toFixed(2));
  const paid=invoicePaymentTotal(payments,iv.id);
- const remain=Number((total-down-paid-Number(iv.adjustment||0)).toFixed(2));
+ const remain=Number((total-down-paid+Number(iv.adjustment||0)).toFixed(2));
  if(remain< -0.005)return E('التعديل يجعل المدفوع أكبر من قيمة الفاتورة بعد المقدم والتسوية.');
  const currentRows=scheduleRows.filter(p=>String(p.invoice_id)===String(iv.id)).sort((a,b)=>Number(a.n)-Number(b.n));
  const outstandingTotal=currentRows.reduce((s,p)=>s+Number(p.outstanding||0),0);
@@ -389,6 +370,46 @@ async function saveInvoiceEdit(iv){
   EInvoice(null);IEDraft([]);N('تم تعديل الفاتورة وبنود المنتجات والمقدم، مع الحفاظ على الدفعات المسجلة.');
  }catch(err){E(err.message||'تعذر تعديل الفاتورة.')}finally{B(false)}
 }
+async function recalculateInvoice(iv){
+ if(!isAdmin)return E('إعادة حساب الفاتورة متاحة لحساب المدير فقط.');
+ if(!iv?.id)return;
+ if(!window.confirm('إعادة حساب الفاتورة رقم '+iv.id+'؟ سيتم ضبط المتبقي والأقساط غير المسددة طبقًا للإجمالي والمقدم والدفعات وفرق المدفوع، دون تغيير سجل الدفعات.'))return;
+ E('');N('');B(true);
+ try{
+  const [invoiceResult,paymentResult,installmentResult]=await Promise.all([
+   supabase.from('invoices').select('*').eq('id',iv.id).single(),
+   supabase.from('payments').select('id,invoice_id,amount,paid_at,created_at,note,legacy_installment_id').eq('invoice_id',iv.id).order('paid_at'),
+   supabase.from('installments').select('id,invoice_id,n,amt,due_date,done,paid_at').eq('invoice_id',iv.id).order('n')
+  ]);
+  for(const result of [invoiceResult,paymentResult,installmentResult])if(result.error)throw result.error;
+  const freshInvoice={...invoiceResult.data,adjustment:Number(invoiceResult.data.adjustment||0)};
+  const freshPayments=paymentResult.data||[];
+  const freshInstallments=installmentResult.data||[];
+  const remaining=Number(Math.max(0,Number(freshInvoice.price||0)-Number(freshInvoice.down||0)-freshPayments.reduce((sum,p)=>sum+Number(p.amount||0),0)+Number(freshInvoice.adjustment||0)).toFixed(2));
+  if(freshInstallments.length){
+   const effectiveRows=deriveInstallmentRows(freshInstallments,freshPayments,[freshInvoice]).sort((a,b)=>Number(a.n)-Number(b.n));
+   const oldOutstanding=effectiveRows.reduce((sum,row)=>sum+Number(row.outstanding||0),0);
+   const candidates=effectiveRows.filter(row=>row.outstanding>0.005);
+   const targetRows=candidates.length?candidates:[effectiveRows[effectiveRows.length-1]];
+   let left=remaining;
+   for(let index=0;index<targetRows.length;index++){
+    const row=targetRows[index];
+    const weight=oldOutstanding>0.005?Number(row.outstanding||0)/oldOutstanding:(index===targetRows.length-1?1:0);
+    const targetOutstanding=index===targetRows.length-1?left:Number((remaining*weight).toFixed(2));
+    const storedAmount=Number((Number(row.paidAmount||0)+targetOutstanding+(index===targetRows.length-1?2*Number(freshInvoice.adjustment||0):0)).toFixed(2));
+    const{error}=await supabase.from('installments').update({amt:storedAmount}).eq('id',row.id).eq('invoice_id',iv.id);
+    if(error)throw error;
+    left=Number((left-targetOutstanding).toFixed(2));
+   }
+  }
+  const{error:invoiceError}=await supabase.from('invoices').update({remain:remaining}).eq('id',iv.id);
+  if(invoiceError)throw invoiceError;
+  const refreshed=await load();
+  if(!refreshed?.ok)throw new Error('تم تحديث الحساب لكن تعذر تحديث العرض: '+(refreshed?.error||'خطأ غير معروف'));
+  N(freshInstallments.length?'تمت إعادة حساب المتبقي وجدول الأقساط مع الحفاظ على الدفعات المسجلة.':'تمت إعادة حساب المتبقي. لا يوجد جدول أقساط مرتبط بهذه الفاتورة.');
+ }catch(err){E('تعذر إعادة حساب الفاتورة: '+(err.message||'خطأ غير معروف'));}
+ finally{B(false)}
+}
 async function saveInvoiceAdjustment(iv){
  const raw=String(adjustmentDraft).trim();
  if(raw===''||!Number.isFinite(Number(raw)))return E('اكتب قيمة صحيحة لفرق المدفوع سابقًا.');
@@ -398,8 +419,8 @@ async function saveInvoiceAdjustment(iv){
  const unpaid=scheduleRows.filter(p=>String(p.invoice_id)===String(iv.id)&&p.outstanding>0.005).sort((a,b)=>Number(a.n)-Number(b.n));
  if(!unpaid.length&&delta!==0)return E('لا توجد أقساط غير مسددة لترحيل فرق المدفوع إليها.');
  const last=unpaid[unpaid.length-1]||null;
- const nextLast=last?Number((Number(last.amt||0)-delta).toFixed(2)):0;
- const nextStoredLast=last?Number((Number(last.amt||0)+2*previousAdjustment+delta).toFixed(2)):0;
+ const nextLast=last?Number((Number(last.amt||0)+delta).toFixed(2)):0;
+ const nextStoredLast=last?Number((Number(last.amt||0)+2*previousAdjustment+3*delta).toFixed(2)):0;
  if(last&&nextLast<Number(last.paidAmount||0)-0.005)return E('قيمة فرق المدفوع أكبر من المتبقي في القسط الأخير.');
  const remain=invoiceRemaining({...iv,adjustment},payments);
  if(remain<0)return E('المتبقي لا يمكن أن يكون سالبًا.');
@@ -411,7 +432,9 @@ async function saveInvoiceAdjustment(iv){
   }
   const{error}=await supabase.from('invoices').update({adjustment,remain}).eq('id',iv.id);
   if(error)throw error;
-  EAI(null);AD('0');N('تم حفظ فرق المدفوع وترحيله إلى آخر قسط غير مسدد فقط، دون تغيير الأقساط المسددة.');await load();
+  const refreshed=await load();
+  if(!refreshed?.ok)throw new Error('تم حفظ الفرق لكن تعذر تحديث العرض: '+(refreshed?.error||'خطأ غير معروف'));
+  EAI(null);AD('0');N('تم حفظ فرق المدفوع وزيادة المتبقي وفق المعادلة الصحيحة.');
  }catch(err){E(err.message||'تعذر حفظ فرق المدفوع سابقًا.')}finally{B(false)}
 }
 async function saveInstallment(p,iv){
@@ -455,7 +478,7 @@ async function savePayment(iv){
 async function updatePayment(payment,iv){
  const amount=Number(newPayment.amount),paidAt=newPayment.paid_at,note=String(newPayment.note||'').trim();
  const otherPayments=payments.filter(p=>String(p.invoice_id)===String(iv.id)&&String(p.id)!==String(payment.id));
- const available=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-otherPayments.reduce((sum,p)=>sum+Number(p.amount||0),0)-Number(iv.adjustment||0)).toFixed(2));
+ const available=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-otherPayments.reduce((sum,p)=>sum+Number(p.amount||0),0)+Number(iv.adjustment||0)).toFixed(2));
  if(!(amount>0)||!Number.isFinite(amount)||amount>available+0.005)return E('اكتب مبلغًا صحيحًا لا يتجاوز المتبقي بعد استبعاد الدفعة الحالية ('+fmt(available)+' جنيه).');
  if(!paidAt)return E('اختر تاريخ الدفعة.');
  E('');N('');B(true);
@@ -490,7 +513,7 @@ async function deletePayment(payment,iv){
   const legacyInstallment=inst.find(row=>String(row.id)===String(payment.legacy_installment_id));
   if(legacyInstallment)cashDescriptions.push('تحصيل قسط رقم '+legacyInstallment.n+' - فاتورة '+iv.id);
   for(const description of cashDescriptions){const{error:cashError}=await supabase.from('cash').delete().eq('description',description).eq('dir',1);if(cashError)throw new Error('تم حذف الدفعة، لكن تعذر حذف حركتها المطابقة من الخزينة: '+cashError.message);}
-  const remain=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-(invoicePaymentTotal(payments,iv.id)-Number(payment.amount||0))-Number(iv.adjustment||0)).toFixed(2));
+  const remain=Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-(invoicePaymentTotal(payments,iv.id)-Number(payment.amount||0))+Number(iv.adjustment||0)).toFixed(2));
   const{error:invoiceError}=await supabase.from('invoices').update({remain}).eq('id',iv.id);
   if(invoiceError)throw invoiceError;
   N('تم حذف الدفعة وإعادة حساب المتبقي.');await load();
@@ -501,7 +524,7 @@ async function deletePayment(payment,iv){
 const importHeaders=['اسم العميل','رقم التليفون','العنوان','المنتج','تاريخ الشراء','إجمالي السعر','المقدم','عدد الأقساط','قيمة القسط','عدد الأقساط المدفوعة سابقًا','ملاحظات'];
 async function downloadWorkbook(book,name){try{await saveExcelWorkbook(book,name)}catch(error){window.alert(error?.message||'تعذر حفظ أو مشاركة ملف Excel.')}}
 function downloadTemplate(){const ws=XLSX.utils.aoa_to_sheet([importHeaders,Array(importHeaders.length).fill('')]);ws['!cols']=importHeaders.map(()=>({wch:22}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'نموذج الاستيراد');downloadWorkbook(wb,'نموذج_استيراد_العملاء_والتقسيط.xlsx')}
-function exportExcel(){const customerRows=customers.map(c=>({'رقم العميل':c.id,'اسم العميل':c.name,'رقم التليفون':c.phone||'','العنوان':c.address||'','الرقم القومي':c.national_id||'','تاريخ الإضافة':c.created_at||''}));const invoiceRows=invoices.map(iv=>{const c=customers.find(x=>String(x.id)===String(iv.customer_id));return {'رقم العملية':iv.id,'رقم العميل':iv.customer_id,'اسم العميل':c?.name||'','رقم التليفون':c?.phone||'','المنتجات':iv.item||'','إجمالي السعر':iv.price,'المقدم':iv.down,'المدفوع':Number(iv.down||0)+invoicePaymentTotal(payments,iv.id)+Number(iv.adjustment||0),'المتبقي':invoiceRemaining(iv,payments),'عدد الأقساط':iv.months,'قيمة القسط':iv.monthly,'ملاحظات':iv.notes||''}});const installmentRows=scheduleRows.map(p=>{const iv=invoices.find(x=>String(x.id)===String(p.invoice_id));return {'رقم القسط':p.id,'رقم العملية':p.invoice_id,'العميل':customers.find(x=>String(x.id)===String(iv?.customer_id))?.name||'','رقم القسط الترتيبي':p.n,'قيمة القسط':p.amt,'المدفوع على القسط':p.paidAmount,'المتبقي من القسط':p.outstanding,'تاريخ الاستحقاق':p.due_date,'الحالة':p.isPaid?'مسدد':p.isPartial?'مسدد جزئيًا':'غير مسدد'}});const paymentRows=payments.map(p=>{const iv=invoices.find(x=>String(x.id)===String(p.invoice_id));return {'رقم الدفعة':p.id,'رقم العملية':p.invoice_id,'العميل':customers.find(x=>String(x.id)===String(iv?.customer_id))?.name||'','قيمة الدفعة':p.amount,'تاريخ الدفع':p.paid_at,'الملحوظة':p.note||''}});const wb=XLSX.utils.book_new();[[customerRows,'العملاء'],[invoiceRows,'العمليات'],[installmentRows,'الأقساط'],[paymentRows,'المدفوعات']].forEach(([data,sheet])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),sheet));downloadWorkbook(wb,'تقرير_الحسن.xlsx')}
+function exportExcel(){const customerRows=customers.map(c=>({'رقم العميل':c.id,'اسم العميل':c.name,'رقم التليفون':c.phone||'','العنوان':c.address||'','الرقم القومي':c.national_id||'','تاريخ الإضافة':c.created_at||''}));const invoiceRows=invoices.map(iv=>{const c=customers.find(x=>String(x.id)===String(iv.customer_id));return {'رقم العملية':iv.id,'رقم العميل':iv.customer_id,'اسم العميل':c?.name||'','رقم التليفون':c?.phone||'','المنتجات':iv.item||'','إجمالي السعر':iv.price,'المقدم':iv.down,'المدفوع':Number(iv.down||0)+invoicePaymentTotal(payments,iv.id),'المتبقي':invoiceRemaining(iv,payments),'عدد الأقساط':iv.months,'قيمة القسط':iv.monthly,'ملاحظات':iv.notes||''}});const installmentRows=scheduleRows.map(p=>{const iv=invoices.find(x=>String(x.id)===String(p.invoice_id));return {'رقم القسط':p.id,'رقم العملية':p.invoice_id,'العميل':customers.find(x=>String(x.id)===String(iv?.customer_id))?.name||'','رقم القسط الترتيبي':p.n,'قيمة القسط':p.amt,'المدفوع على القسط':p.paidAmount,'المتبقي من القسط':p.outstanding,'تاريخ الاستحقاق':p.due_date,'الحالة':p.isPaid?'مسدد':p.isPartial?'مسدد جزئيًا':'غير مسدد'}});const paymentRows=payments.map(p=>{const iv=invoices.find(x=>String(x.id)===String(p.invoice_id));return {'رقم الدفعة':p.id,'رقم العملية':p.invoice_id,'العميل':customers.find(x=>String(x.id)===String(iv?.customer_id))?.name||'','قيمة الدفعة':p.amount,'تاريخ الدفع':p.paid_at,'الملحوظة':p.note||''}});const wb=XLSX.utils.book_new();[[customerRows,'العملاء'],[invoiceRows,'العمليات'],[installmentRows,'الأقساط'],[paymentRows,'المدفوعات']].forEach(([data,sheet])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),sheet));downloadWorkbook(wb,'تقرير_الحسن.xlsx')}
 async function previewImport(file){IP(null);IF(file);if(!file)return;E('');N('');try{const buf=await file.arrayBuffer();const digest=await crypto.subtle.digest('SHA-256',buf);const fingerprint=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('');const wb=XLSX.read(buf,{type:'array',cellDates:true});const sheet=wb.Sheets[wb.SheetNames[0]];if(!sheet)throw new Error('الملف لا يحتوي على ورقة بيانات.');const data=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:true});const phoneKey=v=>String(v??'').replace(/\D/g,'');const knownPhones=new Set(customers.map(x=>phoneKey(x.phone)).filter(Boolean));const valid=[],errors=[];data.forEach((r,i)=>{const row=i+2;const name=String(r['اسم العميل']??'').trim(),phone=String(r['رقم التليفون']??'').trim(),address=String(r['العنوان']??'').trim(),product=String(r['المنتج']??'').trim(),purchase=excelDate(r['تاريخ الشراء']),price=Number(r['إجمالي السعر']),down=Number(r['المقدم']||0),months=Number(r['عدد الأقساط']),monthly=Number(r['قيمة القسط']),paid=Number(r['عدد الأقساط المدفوعة سابقًا']||0),notes=String(r['ملاحظات']??'').trim();if(![name,phone,address,product,purchase,r['إجمالي السعر'],r['عدد الأقساط'],r['قيمة القسط']].some(v=>String(v??'').trim()))return;let why='';if(!name)why='اسم العميل مطلوب';else if(!product)why='اسم المنتج مطلوب';else if(!purchase)why='تاريخ الشراء غير صحيح أو مفقود';else if(!(price>0))why='إجمالي السعر يجب أن يكون أكبر من صفر';else if(!(down>=0&&down<=price))why='المقدم يجب أن يكون بين صفر وإجمالي السعر';else if(!Number.isInteger(months)||months<1||months>120)why='عدد الأقساط يجب أن يكون من 1 إلى 120';else if(!(monthly>0))why='قيمة القسط يجب أن تكون أكبر من صفر';else if(!Number.isInteger(paid)||paid<0||paid>months)why='عدد الأقساط المدفوعة سابقًا غير صحيح';else if(monthly*(months-1)>=price-down||monthly*months+0.005<price-down)why='قيمة القسط لا تتوافق مع إجمالي المتبقي وعدد الأقساط';if(why)errors.push({row,reason:why});else valid.push({row,name,phone,address,product,purchase,price,down,months,monthly,paid,notes});});const existingDuplicateOperations=valid.filter(x=>{const c=customers.find(c=>phoneKey(c.phone)===phoneKey(x.phone));return c&&invoices.some(iv=>String(iv.customer_id)===String(c.id)&&Number(iv.price)===x.price&&String(iv.item||'').trim().toLowerCase()===x.product.toLowerCase())}).length;IP({fingerprint,valid,errors,newCustomers:new Set(valid.map(x=>phoneKey(x.phone)||'row:'+x.row).filter(x=>!knownPhones.has(x))).size,operations:valid.length,existingDuplicateOperations,duplicateFile:localStorage.getItem('alhassan_import_'+fingerprint)==='1'});}catch(err){E(err.message||'تعذر قراءة ملف Excel.');IP(null)}}
 async function runImport(){if(!importPreview||!importPreview.valid.length)return;const key='alhassan_import_'+importPreview.fingerprint;if(importPreview.duplicateFile&&!window.confirm('تم استيراد هذا الملف سابقًا. هل تريد استيراده مرة أخرى؟ سيتم إضافة العمليات مرة أخرى.'))return;if(importPreview.existingDuplicateOperations&&!window.confirm('تنبيه: توجد '+importPreview.existingDuplicateOperations+' عملية تشبه عمليات مسجلة بالفعل لنفس العميل والمنتج والسعر. هل تريد المتابعة؟'))return;if(!window.confirm('سيتم حفظ '+importPreview.operations+' عملية صالحة وإضافة '+importPreview.newCustomers+' عميل جديد. الصفوف التي بها أخطاء لن تُحفظ. هل تريد المتابعة؟'))return;IB(true);E('');N('');let saved=0,failed=[];const phoneKey=v=>String(v??'').replace(/\D/g,'');try{for(const x of importPreview.valid){try{let customerRow=null;if(phoneKey(x.phone)){const found=customers.find(c=>phoneKey(c.phone)===phoneKey(x.phone));if(found)customerRow=found}if(!customerRow){const{data,error}=await supabase.from('customers').insert({name:x.name,phone:x.phone||null,address:x.address||null}).select('id').single();if(error)throw error;customerRow={id:data.id};customers.push({...customerRow,name:x.name,phone:x.phone,address:x.address})}const schedule=[];let left=Number((x.price-x.down).toFixed(2));for(let n=1;n<=x.months&&left>0;n++){const amt=Number(Math.min(x.monthly,left).toFixed(2));schedule.push({n,amt,due_date:addMonth(x.purchase,n),done:false,paid_at:null});left=Number((left-amt).toFixed(2))}const openingPaid=schedule.filter(p=>p.n<=x.paid).map(p=>({amount:Number(p.amt),paid_at:p.due_date,note:'قسط مدفوع سابقًا من استيراد Excel'}));const remain=Number(schedule.filter(p=>p.n>x.paid).reduce((sum,p)=>sum+p.amt,0).toFixed(2));const importedFirstDue=addMonth(x.purchase,1);const{data:iv,error:ie}=await supabase.from('invoices').insert({customer_id:Number(customerRow.id),item:x.product,price:x.price,down:x.down,remain,months:x.months,monthly:x.monthly,due_day:Number(importedFirstDue.slice(-2)),first_due_date:importedFirstDue,notes:x.notes||null,sale_date:x.purchase}).select('id').single();if(ie)throw ie;const{error:pe}=await supabase.from('invoice_items').insert({invoice_id:iv.id,product_name:x.product,price:x.price});if(pe)throw pe;const installmentRows=schedule.map(p=>({...p,invoice_id:iv.id}));const{error:se}=await supabase.from('installments').insert(installmentRows);if(se)throw se;if(openingPaid.length){const{error:payError}=await supabase.from('payments').insert(openingPaid.map(p=>({...p,invoice_id:iv.id})));if(payError)throw payError}saved++}catch(err){failed.push({row:x.row,reason:err.message||'خطأ أثناء الحفظ'})}}if(saved>0)localStorage.setItem(key,'1');N('تم استيراد '+saved+' عملية بنجاح.'+(failed.length?' تعذر حفظ '+failed.length+' صفوف.':''));if(failed.length)IP(v=>({...v,errors:[...v.errors,...failed]}));else IP(null);IF(null);await load()}catch(err){E(err.message||'حدث خطأ أثناء الاستيراد.')}finally{IB(false)}}
 
@@ -565,8 +588,8 @@ return <section className="empty-panel customers-workspace" dir="rtl">
     </button>
     {(()=>{const due=iv.installments.filter(p=>p.due_date<=today());const overdue=iv.installments.filter(p=>p.due_date<today()&&p.outstanding>0.005);const next=iv.installments.filter(p=>p.due_date>today()&&p.outstanding>0.005).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date)))[0]||null;const remaining=invoiceRemaining(iv,payments);const overdueAmount=remaining>0.005&&!next?remaining:overdue.reduce((sum,p)=>sum+Number(p.outstanding||0),0);const expected=due.reduce((sum,p)=>sum+Number(p.amt||0),0);return <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(135px,1fr))',gap:8,padding:'0 14px 12px'}}><div style={{background:'#f8fafc',borderRadius:9,padding:10}}><small style={{color:'#64748b'}}>الأقساط التي استحقت</small><b style={{display:'block',marginTop:4}}>{due.length} قسط</b></div><div style={{background:'#f8fafc',borderRadius:9,padding:10}}><small style={{color:'#64748b'}}>المفروض سداده حتى اليوم</small><b style={{display:'block',marginTop:4}}>{fmt(expected)} ج</b></div><div style={{background:'#fff7f7',borderRadius:9,padding:10}}><small style={{color:'#b91c1c'}}>المستحق المتأخر</small><b style={{display:'block',marginTop:4,color:'#b91c1c'}}>{fmt(overdueAmount)} ج</b></div><div style={{background:'#f8fafc',borderRadius:9,padding:10}}><small style={{color:'#64748b'}}>موعد القسط القادم</small><b style={{display:'block',marginTop:4}}>{next?dateLabel(next.due_date):'لا يوجد'}</b></div></div>})()}
     {editingInvoiceId===String(iv.id)&&<div className="inventory-option-panel" style={{margin:'0 14px 12px'}}><h4>تعديل بنود الفاتورة والمقدم</h4>{invoiceEditDraft.map((p,index)=><div className="inventory-form-grid" key={p.id}><label>اسم المنتج<input value={p.product_name} onChange={e=>IEDraft(rows=>rows.map((x,i)=>i===index?{...x,product_name:e.target.value}:x))}/></label><label>سعر المنتج<input type="number" min="0.01" step="0.01" value={p.price} onChange={e=>IEDraft(rows=>rows.map((x,i)=>i===index?{...x,price:e.target.value}:x))}/></label><label>مقدم المنتج<input type="number" min="0" step="0.01" value={p.down_payment} onChange={e=>IEDraft(rows=>rows.map((x,i)=>i===index?{...x,down_payment:e.target.value}:x))}/></label></div>)}<div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="primary" disabled={busy} onClick={()=>saveInvoiceEdit(iv)}>حفظ تعديل الفاتورة</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>EInvoice(null)}>إلغاء</button></div></div>}
- {editingAdjustmentId===String(iv.id)&&<div className="inventory-option-panel" style={{margin:'0 14px 12px'}}><label>فرق مدفوع سابقًا (يسمح بالسالب)<input type="number" step="0.01" value={adjustmentDraft} onChange={e=>AD(e.target.value)} /></label><p className="muted">المتبقي = الإجمالي − المقدم − الدفعات − فرق المدفوع سابقًا. الفرق يُخصم من آخر قسط غير مسدد.</p><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="primary" disabled={busy} onClick={()=>saveInvoiceAdjustment(iv)}>حفظ وتحديث المتبقي</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>EAI(null)}>إلغاء</button></div></div>}
-    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'0 14px 12px'}}><span style={mutedStyle}>{iv.products.length?iv.products.length+' منتج':'لا توجد بنود منتجات مفصلة'} · فرق المدفوع سابقًا: {fmt(iv.adjustment||0)} ج</span><div style={{display:'flex',gap:7,flexWrap:'wrap'}}>{isAdmin&&<><button type="button" className="refresh-button" onClick={()=>startEditInvoice(iv)}>تعديل الفاتورة</button><button type="button" className="refresh-button" onClick={()=>{EAI(String(iv.id));AD(String(iv.adjustment??0));E('');N('')}}>تعديل فرق المدفوع</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoice(iv)}>حذف الفاتورة</button></>}</div></div>
+ {editingAdjustmentId===String(iv.id)&&<div className="inventory-option-panel" style={{margin:'0 14px 12px'}}><label>فرق مدفوع سابقًا (يسمح بالسالب)<input type="number" step="0.01" value={adjustmentDraft} onChange={e=>AD(e.target.value)} /></label><p className="muted">المتبقي = الإجمالي − المقدم − الدفعات + فرق المدفوع سابقًا. الفرق يُضاف إلى رصيد آخر قسط غير مسدد.</p><div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" className="primary" disabled={busy} onClick={()=>saveInvoiceAdjustment(iv)}>حفظ وتحديث المتبقي</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>EAI(null)}>إلغاء</button></div></div>}
+    <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'0 14px 12px'}}><span style={mutedStyle}>{iv.products.length?iv.products.length+' منتج':'لا توجد بنود منتجات مفصلة'} · فرق المدفوع سابقًا: {fmt(iv.adjustment||0)} ج</span><div style={{display:'flex',gap:7,flexWrap:'wrap'}}>{isAdmin&&<><button type="button" className="refresh-button" onClick={()=>startEditInvoice(iv)}>تعديل الفاتورة</button><button type="button" className="refresh-button" onClick={()=>{EAI(String(iv.id));AD(String(iv.adjustment??0));E('');N('')}}>تعديل فرق المدفوع</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>recalculateInvoice(iv)}>إعادة حساب الفاتورة</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteInvoice(iv)}>حذف الفاتورة</button></>}</div></div>
    </article>):<div style={cardStyle}>لا توجد فواتير مسجلة لهذا العميل حتى الآن.</div>}
    <section className="customer-notice-history-panel">
     <div className="section-heading"><div><h3 style={{margin:0}}>سجل الإنذارات</h3><p>جميع الإنذارات التي تم إنشاؤها لهذا العميل.</p></div><span className="muted">{customerNotices.length} إنذار</span></div>
