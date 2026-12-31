@@ -139,33 +139,65 @@ async function deleteCustomer(){
  if(!isAdmin)return E('حذف العملاء متاح لحساب المدير فقط.');
  if(!selectedCustomer||!selected)return;
  const customerName=selected.c.name||'العميل بدون اسم';
- if(!window.confirm('تأكيد حذف العميل «'+customerName+'» نهائيًا؟\\nلن يتم الحذف إلا إذا لم تكن له أي عمليات أو أقساط أو دفعات أو حركات مالية.'))return;
  B(true);E('');N('');
+ let stage='قراءة البيانات المرتبطة';
  try{
-  const invoiceRows=await supabase.from('invoices').select('id').eq('customer_id',selectedCustomer);
-  if(invoiceRows.error)throw invoiceRows.error;
-  const saleRows=await supabase.from('sale_invoices').select('id').eq('customer_id',selectedCustomer);
-  if(saleRows.error)throw saleRows.error;
-  const invoiceIds=(invoiceRows.data||[]).map(x=>x.id);
-  const checks=[
-   ['installments','أقساط',invoiceIds.length?supabase.from('installments').select('id',{count:'exact',head:true}).in('invoice_id',invoiceIds):Promise.resolve({count:0,error:null})],
-   ['payments','دفعات',invoiceIds.length?supabase.from('payments').select('id',{count:'exact',head:true}).in('invoice_id',invoiceIds):Promise.resolve({count:0,error:null})],
-   ['daily_entries','حركات في اليومية',supabase.from('daily_entries').select('id',{count:'exact',head:true}).eq('customer_id',selectedCustomer)],
-   ['customer_notices','إنذارات مسجلة',supabase.from('customer_notices').select('id',{count:'exact',head:true}).eq('customer_id',selectedCustomer)]
-  ];
-  const results=await Promise.all(checks.map(x=>x[2]));
-  for(let i=0;i<results.length;i++)if(results[i].error)throw results[i].error;
-  const reasons=[];
-  if(invoiceRows.data?.length)reasons.push(invoiceRows.data.length+' عملية تقسيط');
-  if(saleRows.data?.length)reasons.push(saleRows.data.length+' فاتورة بيع');
-  results.forEach((r,i)=>{if(Number(r.count||0)>0)reasons.push(Number(r.count)+' '+checks[i][1]);});
-  if(reasons.length)throw new Error('لا يمكن حذف العميل «'+customerName+'» لأن له بيانات مرتبطة: '+reasons.join('، ')+'. لم يتم حذف أي بيانات.');
-  const{error}=await supabase.from('customers').delete().eq('id',selectedCustomer);
-  if(error)throw error;
+  const [invoiceRows,saleRows,dailyRows,noticeRows]=await Promise.all([
+   supabase.from('invoices').select('id,item').eq('customer_id',selectedCustomer),
+   supabase.from('sale_invoices').select('id').eq('customer_id',selectedCustomer),
+   supabase.from('daily_entries').select('*').eq('customer_id',selectedCustomer),
+   supabase.from('customer_notices').select('id').eq('customer_id',selectedCustomer)
+  ]);
+  for(const result of [invoiceRows,saleRows,dailyRows,noticeRows])if(result.error)throw result.error;
+  const invoiceIds=(invoiceRows.data||[]).map(x=>x.id),saleIds=(saleRows.data||[]).map(x=>x.id);
+  const saleLines=saleIds.length?await supabase.from('sale_items').select('stock_id,quantity').in('sale_invoice_id',saleIds):{data:[],error:null};
+  if(saleLines.error)throw saleLines.error;
+  const invoiceNames=(invoiceRows.data||[]).map(x=>'#'+x.id+' ('+(x.item||'بدون اسم')+')').join('، ')||'لا توجد';
+  const saleNames=saleIds.map(x=>'#'+x).join('، ')||'لا توجد';
+  const paymentCount=payments.filter(p=>invoiceIds.map(String).includes(String(p.invoice_id))).length;
+  const installmentCount=inst.filter(p=>invoiceIds.map(String).includes(String(p.invoice_id))).length;
+  const dailyCount=(dailyRows.data||[]).length,noticeCount=(noticeRows.data||[]).length;
+  const saleLineCount=(saleLines.data||[]).length;
+  const summary='سيتم حذف العميل «'+customerName+'» وكل البيانات المرتبطة به نهائيًا:\\nفواتير التقسيط: '+invoiceNames+'\\nفواتير البيع: '+saleNames+'\\nالأقساط: '+installmentCount+'، الدفعات: '+paymentCount+'\\nحركات اليومية: '+dailyCount+'، الإنذارات: '+noticeCount+'\\nبنود فواتير البيع: '+saleLineCount+'\\nسيتم إعادة الكميات المباعة إلى المخزون قبل حذف فواتير البيع. لا يمكن التراجع.';
+  if(!window.confirm(summary))return;
+  const stockTotals=new Map();
+  for(const line of saleLines.data||[])if(line.stock_id&&Number(line.quantity)>0)stockTotals.set(String(line.stock_id),(stockTotals.get(String(line.stock_id))||0)+Number(line.quantity));
+  stage='إعادة كميات البيع إلى المخزون';
+  for(const [stockId,quantity] of stockTotals){
+   const stock=await supabase.from('stock').select('qty').eq('id',stockId).maybeSingle();
+   if(stock.error)throw stock.error;
+   if(stock.data){const restored=await supabase.from('stock').update({qty:Number(stock.data.qty||0)+quantity}).eq('id',stockId);if(restored.error)throw restored.error;}
+  }
+  stage='حذف حركات اليومية المرتبطة';
+  let result=await supabase.from('daily_entries').delete().eq('customer_id',selectedCustomer);if(result.error)throw result.error;
+  stage='حذف دفعات فواتير التقسيط';
+  if(invoiceIds.length){result=await supabase.from('payments').delete().in('invoice_id',invoiceIds);if(result.error)throw result.error;}
+  stage='حذف أقساط وبنود فواتير التقسيط';
+  if(invoiceIds.length){
+   result=await supabase.from('installments').delete().in('invoice_id',invoiceIds);if(result.error)throw result.error;
+   result=await supabase.from('invoice_items').delete().in('invoice_id',invoiceIds);if(result.error)throw result.error;
+  }
+  stage='حذف فواتير التقسيط';
+  if(invoiceIds.length){result=await supabase.from('invoices').delete().in('id',invoiceIds);if(result.error)throw result.error;}
+  stage='حذف بنود وفواتير البيع';
+  if(saleIds.length){
+   result=await supabase.from('sale_items').delete().in('sale_invoice_id',saleIds);if(result.error)throw result.error;
+   result=await supabase.from('sale_invoices').delete().in('id',saleIds);if(result.error)throw result.error;
+  }
+  stage='حذف الإنذارات وحركات المقدم';
+  result=await supabase.from('customer_notices').delete().eq('customer_id',selectedCustomer);if(result.error)throw result.error;
+  for(const id of invoiceIds){result=await supabase.from('cash').delete().eq('description','مقدم فاتورة تقسيط رقم '+id);if(result.error)throw result.error;}
+  for(const id of saleIds){
+   for(const prefix of ['فاتورة كاش رقم '+id+'%','مقدم فاتورة تقسيط رقم '+id+'%']){
+    result=await supabase.from('cash').delete().like('description',prefix);if(result.error)throw result.error;
+   }
+  }
+  stage='حذف سجل العميل';
+  result=await supabase.from('customers').delete().eq('id',selectedCustomer);if(result.error)throw result.error;
   SC(null);OI(null);DII(null);DT('invoices');IFL('all');
-  N('تم حذف العميل «'+customerName+'» نهائيًا؛ لم تكن له أي عمليات أو بيانات مالية.');
+  N('تم حذف العميل «'+customerName+'» وكل عملياته وأقساطه ودفعاته وحركاته المرتبطة، مع إعادة كميات البيع للمخزون.');
   await load();
- }catch(err){E(err.message||'تعذر حذف العميل. لم يتم حذف أي بيانات.');}
+ }catch(err){E('توقف حذف العميل أثناء مرحلة «'+stage+'»: '+(err.message||'خطأ غير معروف')+'. راجع البيانات قبل إعادة المحاولة؛ لم يتم ضمان التراجع التلقائي عن الخطوات السابقة.');}
  finally{B(false)}
 }
 async function updateCustomer(e){
