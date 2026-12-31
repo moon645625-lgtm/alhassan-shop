@@ -34,16 +34,19 @@ export default function DailyLedger({ supabase }) {
   const [reportLoading, setReportLoading] = useState(false);
 
   async function loadReferences() {
-    const [customerResult, invoiceResult] = await Promise.all([
+    const [customerResult, invoiceResult, paymentResult] = await Promise.all([
       supabase.from('customers').select('id,name').order('name'),
-      supabase.from('invoices').select('id,customer_id,item,price,down,remain,adjustment').order('id', { ascending: false })
+      supabase.from('invoices').select('id,customer_id,item,price,down,remain,adjustment').order('id', { ascending: false }),
+      supabase.from('payments').select('invoice_id,amount')
     ]);
-    if (customerResult.error || invoiceResult.error) {
-      setError(customerResult.error?.message || invoiceResult.error?.message || 'تعذر تحميل قائمة العملاء والفواتير.');
+    if (customerResult.error || invoiceResult.error || paymentResult.error) {
+      setError(customerResult.error?.message || invoiceResult.error?.message || paymentResult.error?.message || 'تعذر تحميل قائمة العملاء والفواتير.');
       return;
     }
+    const paidByInvoice = new Map();
+    for (const payment of paymentResult.data || []) { const key=String(payment.invoice_id); paidByInvoice.set(key,(paidByInvoice.get(key)||0)+Number(payment.amount||0)); }
     setCustomers(customerResult.data || []);
-    setInvoices(invoiceResult.data || []);
+    setInvoices((invoiceResult.data || []).map(iv=>({...iv,remain:Number(Math.max(0,Number(iv.price||0)-Number(iv.down||0)-(paidByInvoice.get(String(iv.id))||0)-Number(iv.adjustment||0)).toFixed(2))})));
   }
 
   async function loadDay() {
@@ -72,7 +75,7 @@ export default function DailyLedger({ supabase }) {
   useEffect(() => { loadDay(); }, [date]);
 
   const selectedCustomerInvoices = useMemo(() =>
-    invoices.filter(iv => String(iv.customer_id) === String(customerId) && Number(iv.remain ?? (Number(iv.price || 0) - Number(iv.down || 0) + Number(iv.adjustment || 0))) > 0.005),
+    invoices.filter(iv => String(iv.customer_id) === String(customerId) && Number(iv.remain || 0) > 0.005),
     [invoices, customerId]
   );
 
