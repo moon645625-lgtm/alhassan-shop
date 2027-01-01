@@ -40,6 +40,7 @@ export default function SuppliersWorkspace({supabase}){
     if(!selected&&s.data?.length)setSelected(String(s.data[0].id));
   }
   useEffect(()=>{load();},[]);
+  const selectedSupplier=suppliers.find(x=>String(x.id)===String(selected));
   const supplierInvoices=useMemo(()=>invoices.filter(x=>String(x.supplier_id)===String(selected)),[invoices,selected]);
   const supplierPayments=useMemo(()=>payments.filter(x=>String(x.supplier_id)===String(selected)),[payments,selected]);
   const supplierInstallments=useMemo(()=>installments.filter(x=>String(x.supplier_id)===String(selected)),[installments,selected]);
@@ -49,10 +50,9 @@ export default function SuppliersWorkspace({supabase}){
     remaining:supplierInvoices.reduce((n,x)=>n+Number(x.remaining||0),0),
     opening:Number(selectedSupplier?.opening_balance||0),
     totalDue:supplierInvoices.reduce((n,x)=>n+Number(x.remaining||0),0)+Number(selectedSupplier?.opening_balance||0)
-  }),[supplierInvoices]);
+  }),[supplierInvoices,selectedSupplier?.opening_balance]);
   const due=useMemo(()=>supplierInstallments.filter(x=>!x.done&&Number(x.amount||0)-Number(x.paid_amount||0)>0.005).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date))),[supplierInstallments]);
   const overdue=due.filter(x=>x.due_date<today());
-  const selectedSupplier=suppliers.find(x=>String(x.id)===String(selected));
   useEffect(()=>{setOpeningBalance(String(selectedSupplier?.opening_balance??0));},[selectedSupplier?.id,selectedSupplier?.opening_balance]);
 
   async function addSupplier(e){
