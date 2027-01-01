@@ -282,7 +282,7 @@ function InventoryWorkspace({isAdmin=false}) {
   }
 
   const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\s+/g,' ').trim().toLocaleLowerCase('ar');
-  const parseVariantValues = value => [...new Set(String(value||'').split(/[\n,،;；|]+/).map(x=>x.trim()).filter(Boolean))];
+  const parseVariantValues = value => [...new Set(String(value||'').split(/[\r\n,،;；|]+/).map(x=>x.trim()).filter(Boolean))];
   async function createVariantCombinations(){
     setError('');setNotice('');
     const baseName=variantBaseName.trim(),department=variantDepartment.trim(),category=variantCategory.trim();
