@@ -13,6 +13,7 @@ import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, Shi
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const localDate = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); };
+const stockDisplayName = item => [item?.name, item?.size, item?.product_type].filter(Boolean).join(' - ');
 const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 }) : null;
@@ -31,6 +32,8 @@ function InvoiceWorkspace({ mode }) {
   const [purchaseFirstDue, setPurchaseFirstDue] = useState('');
   const [invoiceType, setInvoiceType] = useState('cash');
   const [selectedStock, setSelectedStock] = useState('');
+  const [stockSearch, setStockSearch] = useState('');
+  const [stockDropdownOpen, setStockDropdownOpen] = useState(false);
   const [quantity, setQuantity] = useState('1');
   const [unitPrice, setUnitPrice] = useState('');
   const [lines, setLines] = useState([]);
@@ -44,7 +47,7 @@ function InvoiceWorkspace({ mode }) {
 
   async function loadData() {
     setProblem('');
-    const stockRequest = supabase.from('stock').select('id,name,cat,qty,buy,sell').order('name');
+    const stockRequest = supabase.from('stock').select('id,name,size,product_type,cat,qty,buy,sell').order('name');
     const partnerRequest = purchase
       ? supabase.from('suppliers').select('id,name,phone').order('name')
       : supabase.from('customers').select('id,name,phone').order('name');
@@ -90,8 +93,8 @@ function InvoiceWorkspace({ mode }) {
     if (!Number.isInteger(q) || q <= 0) return setProblem('الكمية يجب أن تكون عددًا صحيحًا أكبر من صفر.');
     if (!Number.isFinite(p) || p < 0) return setProblem('أدخل سعرًا صحيحًا للصنف.');
     if (!purchase && q > Number(stock.qty)) return setProblem('الكمية المطلوبة أكبر من المتاح في المخزون.');
-    setLines(old => [...old, { stock_id: stock.id, product_name: stock.name, quantity: q, unit_price: p }]);
-    setSelectedStock(''); setQuantity('1'); setUnitPrice('');
+    setLines(old => [...old, { stock_id: stock.id, product_name: stockDisplayName(stock), quantity: q, unit_price: p }]);
+    setSelectedStock(''); setStockSearch(''); setStockDropdownOpen(false); setQuantity('1'); setUnitPrice('');
   }
   const total = lines.reduce((sum, x) => sum + x.quantity * x.unit_price, 0);
   const paidNumber = !purchase && invoiceType === 'cash' ? total : Number(paid || 0);
@@ -113,6 +116,12 @@ function InvoiceWorkspace({ mode }) {
       const { data, error: rpcError } = await supabase.rpc(rpcName, args);
       if (rpcError) throw rpcError;
       const result = Array.isArray(data) ? data[0] : data;
+      if (purchase && result?.invoice_id) {
+        for (const line of lines) {
+          const { error: itemNameError } = await supabase.from('purchase_items').update({ product_name: line.product_name }).eq('purchase_invoice_id', result.invoice_id).eq('stock_id', line.stock_id);
+          if (itemNameError) { setProblem('تم حفظ فاتورة الشراء، لكن تعذر تحديث أسماء المقاسات والأنواع في تفاصيلها: ' + itemNameError.message); break; }
+        }
+      }
       if (!purchase) {
         const cashAmount = invoiceType === 'cash' ? total : paidNumber;
         if (cashAmount > 0) {
@@ -150,9 +159,10 @@ function InvoiceWorkspace({ mode }) {
       </form>}
     </div>}
     <div className="invoice-add-line">
-      <label>الصنف<select value={selectedStock} onChange={e=>{setSelectedStock(e.target.value);const s=stocks.find(x=>String(x.id)===e.target.value);setUnitPrice(s ? String(purchase ? s.buy ?? '' : s.sell ?? '') : '');}}>
-        <option value="">اختر صنفًا</option>{stocks.map(s=><option key={s.id} value={s.id}>{s.name} — المتاح: {s.qty}</option>)}
-      </select></label>
+      <label className="stock-picker-label">الصنف
+        <input className="stock-picker-input" value={stockSearch} placeholder="اضغط لعرض كل الأصناف أو اكتب للبحث..." onFocus={()=>setStockDropdownOpen(true)} onChange={e=>{setStockSearch(e.target.value);setSelectedStock('');setStockDropdownOpen(true);}} onBlur={()=>setTimeout(()=>setStockDropdownOpen(false),140)} aria-label="بحث واختيار الصنف" />
+        {stockDropdownOpen && <div className="stock-picker-list">{stocks.filter(s=>stockDisplayName(s).toLocaleLowerCase('ar').includes(stockSearch.trim().toLocaleLowerCase('ar'))).map(s=><button type="button" className={'stock-picker-option'+(String(selectedStock)===String(s.id)?' selected':'')} key={s.id} onMouseDown={e=>e.preventDefault()} onClick={()=>{setSelectedStock(String(s.id));setStockSearch(stockDisplayName(s));setUnitPrice(String(purchase ? s.buy ?? '' : s.sell ?? ''));setStockDropdownOpen(false);}}><span>{stockDisplayName(s)}</span><small>المتاح: {s.qty}</small></button>)}{!stocks.some(s=>stockDisplayName(s).toLocaleLowerCase('ar').includes(stockSearch.trim().toLocaleLowerCase('ar')))&&<p className="stock-picker-empty">لا توجد أصناف مطابقة.</p>}</div>}
+      </label>
       <label>الكمية<input type="number" min="1" step="1" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label>
       <label>سعر الوحدة<input type="number" min="0" step="0.01" value={unitPrice} onChange={e=>setUnitPrice(e.target.value)} placeholder="السعر بالجنيه"/></label>
       <button className="primary add-line-button" type="button" onClick={addLine}>إضافة الصنف</button>
@@ -192,6 +202,13 @@ function InventoryWorkspace({isAdmin=false}) {
   const [importCategory,setImportCategory]=useState('');
   const [importPreview,setImportPreview]=useState(null);
   const [importBusy,setImportBusy]=useState(false);
+  const [showVariantBuilder,setShowVariantBuilder]=useState(false);
+  const [variantBaseName,setVariantBaseName]=useState('');
+  const [variantDepartment,setVariantDepartment]=useState('أدوات منزلية');
+  const [variantCategory,setVariantCategory]=useState('');
+  const [variantSizes,setVariantSizes]=useState('');
+  const [variantTypes,setVariantTypes]=useState('');
+  const [variantBusy,setVariantBusy]=useState(false);
   const kinds=[['department','قسم'],['category','تصنيف'],['company','شركة'],['product_type','نوع'],['size','مقاس / سعة'],['model','موديل'],['material','خامة'],['burners','عدد الشعلات'],['finish','تشطيب / سطح']];
   const categoryText=(form.category||'').toLowerCase();
   const isStove=/بوتجاز|غاز|موقد/.test(categoryText);
@@ -265,6 +282,34 @@ function InventoryWorkspace({isAdmin=false}) {
   }
 
   const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
+  const parseVariantValues = value => [...new Set(String(value||'').split(/[\\n,،;；|]+/).map(x=>x.trim()).filter(Boolean))];
+  async function createVariantCombinations(){
+    setError('');setNotice('');
+    const baseName=variantBaseName.trim(),department=variantDepartment.trim(),category=variantCategory.trim();
+    const sizes=parseVariantValues(variantSizes),types=parseVariantValues(variantTypes);
+    if(!baseName)return setError('اكتب الاسم الأساسي للمنتج.');
+    if(!department)return setError('اختر القسم.');
+    if(!sizes.length||!types.length)return setError('اكتب مقاسًا واحدًا على الأقل ونوعًا واحدًا على الأقل.');
+    const combinations=sizes.flatMap(size=>types.map(product_type=>({size,product_type})));
+    setVariantBusy(true);
+    try{
+      const {data:existing,error:readError}=await supabase.from('stock').select('id,name,size,product_type,department').eq('name',baseName).eq('department',department);
+      if(readError)throw readError;
+      const keyOf=x=>[String(x.size||'').trim().toLocaleLowerCase('ar'),String(x.product_type||'').trim().toLocaleLowerCase('ar')].join('::');
+      const existingKeys=new Set((existing||[]).map(keyOf));
+      const additions=combinations.filter(x=>!existingKeys.has(keyOf(x)));
+      if(!additions.length){setNotice('كل التركيبات موجودة بالفعل، ولم يتم إنشاء أصناف مكررة.');return;}
+      const rows=additions.map(x=>({name:baseName,department,category:category||null,product_type:x.product_type,size:x.size,cat:category||department,qty:0,buy:null,sell:null}));
+      const {error:insertError}=await supabase.from('stock').insert(rows);
+      if(insertError)throw insertError;
+      const optionRows=[...sizes.map(value=>({kind:'size',department,category:category||null,value})),...types.map(value=>({kind:'product_type',department,category:category||null,value}))];
+      const {error:optionError}=await supabase.from('inventory_options').upsert(optionRows,{onConflict:'kind,department,value',ignoreDuplicates:true});
+      if(optionError)throw optionError;
+      setNotice('تم إنشاء '+additions.length+' صنف مستقل. كل صنف يبدأ بكمية صفر وأسعار فارغة، ويمكن تعديل بياناته منفصلًا.');
+      setVariantSizes('');setVariantTypes('');await load();
+    }catch(err){setError(err?.message||'تعذر إنشاء تركيبات المنتج.');}
+    finally{setVariantBusy(false);}
+  }
   function cleanImportedLine(raw){
     let s=String(raw||'').trim();
     if(!s)return '';
@@ -343,7 +388,8 @@ function InventoryWorkspace({isAdmin=false}) {
   });
   return <section className="empty-panel inventory-workspace">
     <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>الحقول مفتوحة للكتابة، ويمكن إضافة أي قيمة جديدة دون التقيد بقائمة جاهزة.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
-    <div className="inventory-import-toolbar"><button type="button" className="primary" onClick={()=>{setShowImport(v=>!v);setImportPreview(null);setImportDepartment(activeDepartment==='غير مصنف'?'غير مصنف':activeDepartment);setImportCategory('');setError('');}}>{showImport?'إغلاق الاستيراد':'استيراد أسماء منتجات'}</button></div>
+    <div className="inventory-import-toolbar"><button type="button" className="primary" onClick={()=>{setShowImport(v=>!v);setImportPreview(null);setImportDepartment(activeDepartment==='غير مصنف'?'غير مصنف':activeDepartment);setImportCategory('');setError('');}}>{showImport?'إغلاق الاستيراد':'استيراد أسماء منتجات'}</button><button type="button" className="refresh-button" onClick={()=>{setShowVariantBuilder(v=>!v);setVariantDepartment(activeDepartment==='غير مصنف'?'':activeDepartment);setError('');}}>{showVariantBuilder?'إغلاق إضافة المقاسات والأنواع':'إضافة منتج بمقاسات وأنواع'}</button></div>
+    {showVariantBuilder&&<section className="inventory-option-panel variant-builder"><h3>إنشاء أصناف مستقلة من منتج واحد</h3><p className="muted">اكتب الاسم الأساسي، ثم المقاسات والأنواع مفصولة بفواصل. سيتم إنشاء كل تركيبة مرة واحدة، ولن تتغير التركيبات القديمة عند إضافة مقاس أو نوع جديد لاحقًا.</p><div className="inventory-form-grid"><label>الاسم الأساسي<input value={variantBaseName} onChange={e=>setVariantBaseName(e.target.value)} placeholder="مثال: قاعدة ثلاجة"/></label><label>القسم<input value={variantDepartment} onChange={e=>setVariantDepartment(e.target.value)} placeholder="أدوات منزلية"/></label><label>التصنيف (اختياري)<input value={variantCategory} onChange={e=>setVariantCategory(e.target.value)} placeholder="مثال: قواعد ثلاجات"/></label><label>المقاسات<textarea rows="3" value={variantSizes} onChange={e=>setVariantSizes(e.target.value)} placeholder={'60، 70، 80'}/></label><label>الأنواع<textarea rows="3" value={variantTypes} onChange={e=>setVariantTypes(e.target.value)} placeholder={'بلاستيك، معدن بعجل، معدن من غير عجل'}/></label></div><small>عدد التركيبات قبل استبعاد الموجود: {parseVariantValues(variantSizes).length*parseVariantValues(variantTypes).length}</small><div className="inventory-actions"><button type="button" className="primary" disabled={variantBusy} onClick={createVariantCombinations}>{variantBusy?'جارٍ إنشاء الأصناف...':'إنشاء التركيبات في المخزون'}</button></div></section>}
     {showImport&&<section className="inventory-option-panel inventory-import-panel">
       <h3>استيراد أسماء منتجات من قائمة</h3>
       <p className="muted">كل سطر صالح يتحول إلى صنف مستقل. لا يتم الحفظ قبل مراجعة المعاينة والضغط على تأكيد الاستيراد.</p>
@@ -385,7 +431,7 @@ function InventoryWorkspace({isAdmin=false}) {
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     <div className="section-heading inventory-list-heading"><div><h3>أصناف {activeDepartment}</h3><p>{filteredItems.length} صنف</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({...emptyForm,department:activeDepartment==='غير مصنف'?'':activeDepartment});setNameManual(false);}}>+ إضافة صنف</button></div>
-    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{x.name}</b><small>{[x.category||x.cat,x.company,x.product_type,x.size,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
+    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{stockDisplayName(x)}</b><small>{[x.category||x.cat,x.company,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
   </section>;
 }
 
