@@ -22,11 +22,13 @@ export default function SuppliersWorkspace({supabase}){
   const [newSupplier,setNewSupplier]=useState(false);
   const [supplierName,setSupplierName]=useState('');
   const [supplierPhone,setSupplierPhone]=useState('');
+  const [openingBalance,setOpeningBalance]=useState('0');
+  const [savingOpeningBalance,setSavingOpeningBalance]=useState(false);
 
   async function load(){
     setError('');
     const [s,i,it,p,sch]=await Promise.all([
-      supabase.from('suppliers').select('id,name,phone,created_at').order('name'),
+      supabase.from('suppliers').select('id,name,phone,opening_balance,created_at').order('name'),
       supabase.from('purchase_invoices').select('id,supplier_id,supplier_name,total,paid,remaining,purchase_date,created_at,payment_frequency,installment_amount,first_due_date').order('purchase_date',{ascending:false}).order('id',{ascending:false}),
       supabase.from('purchase_items').select('id,purchase_invoice_id,product_name,quantity,buy_price,total').order('id'),
       supabase.from('supplier_payments').select('id,supplier_id,purchase_invoice_id,amount,note,paid_at,created_at').order('paid_at',{ascending:false}),
@@ -44,21 +46,36 @@ export default function SuppliersWorkspace({supabase}){
   const totals=useMemo(()=>({
     purchased:supplierInvoices.reduce((n,x)=>n+Number(x.total||0),0),
     paid:supplierInvoices.reduce((n,x)=>n+Number(x.paid||0),0),
-    remaining:supplierInvoices.reduce((n,x)=>n+Number(x.remaining||0),0)
+    remaining:supplierInvoices.reduce((n,x)=>n+Number(x.remaining||0),0),
+    opening:Number(selectedSupplier?.opening_balance||0),
+    totalDue:supplierInvoices.reduce((n,x)=>n+Number(x.remaining||0),0)+Number(selectedSupplier?.opening_balance||0)
   }),[supplierInvoices]);
   const due=useMemo(()=>supplierInstallments.filter(x=>!x.done&&Number(x.amount||0)-Number(x.paid_amount||0)>0.005).sort((a,b)=>String(a.due_date).localeCompare(String(b.due_date))),[supplierInstallments]);
   const overdue=due.filter(x=>x.due_date<today());
   const selectedSupplier=suppliers.find(x=>String(x.id)===String(selected));
+  useEffect(()=>{setOpeningBalance(String(selectedSupplier?.opening_balance??0));},[selectedSupplier?.id,selectedSupplier?.opening_balance]);
 
   async function addSupplier(e){
     e.preventDefault();setError('');setNotice('');
     if(!supplierName.trim())return setError('اكتب اسم المورد.');
     setBusy(true);
-    const {data,error}=await supabase.from('suppliers').insert({name:supplierName.trim(),phone:supplierPhone.trim()||null}).select('id,name,phone,created_at').single();
+    const {data,error}=await supabase.from('suppliers').insert({name:supplierName.trim(),phone:supplierPhone.trim()||null,opening_balance:0}).select('id,name,phone,opening_balance,created_at').single();
     setBusy(false);
     if(error){setError(error.message);return;}
     setSuppliers(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,'ar')));
     setSelected(String(data.id));setSupplierName('');setSupplierPhone('');setNewSupplier(false);setNotice('تمت إضافة المورد.');
+  }
+
+  async function saveOpeningBalance(e){
+    e.preventDefault();setError('');setNotice('');
+    const value=Number(openingBalance);
+    if(!Number.isFinite(value)||value<0)return setError('الرصيد السابق يجب أن يكون صفرًا أو مبلغًا موجبًا.');
+    setSavingOpeningBalance(true);
+    const {error}=await supabase.from('suppliers').update({opening_balance:Number(value.toFixed(2))}).eq('id',selected);
+    setSavingOpeningBalance(false);
+    if(error){setError(error.message);return;}
+    setSuppliers(old=>old.map(s=>String(s.id)===String(selected)?{...s,opening_balance:Number(value.toFixed(2))}:s));
+    setNotice('تم تحديث الرصيد السابق بشكل مستقل عن فواتير الشراء والدفعات.');
   }
 
   function startEditPayment(p){
@@ -101,7 +118,8 @@ export default function SuppliersWorkspace({supabase}){
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     {!selectedSupplier?<p className="muted">اختر موردًا أو أضف موردًا جديدًا لعرض حسابه.</p>:<>
       <h3 className="supplier-name">{selectedSupplier.name} {selectedSupplier.phone&&<small> · {selectedSupplier.phone}</small>}</h3>
-      <div className="supplier-totals"><div><span>إجمالي المشتريات</span><b>{money(totals.purchased)} ج</b></div><div><span>إجمالي المدفوع</span><b>{money(totals.paid)} ج</b></div><div><span>المتبقي للمورد</span><b>{money(totals.remaining)} ج</b></div></div>
+      <form className="supplier-form" onSubmit={saveOpeningBalance}><label>الرصيد السابق المستقل (لا يدخل في تكلفة الفواتير)<input type="number" min="0" step="0.01" value={openingBalance} onChange={e=>setOpeningBalance(e.target.value)}/></label><button className="primary" disabled={savingOpeningBalance}>{savingOpeningBalance?'جارٍ الحفظ...':'حفظ الرصيد السابق'}</button></form>
+      <div className="supplier-totals"><div><span>إجمالي المشتريات</span><b>{money(totals.purchased)} ج</b></div><div><span>إجمالي المدفوع على الفواتير</span><b>{money(totals.paid)} ج</b></div><div><span>متبقي الفواتير</span><b>{money(totals.remaining)} ج</b></div><div><span>الرصيد السابق</span><b>{money(totals.opening)} ج</b></div><div><span>إجمالي المستحق للمورد</span><b>{money(totals.totalDue)} ج</b></div></div>
       {overdue.length>0&&<div className="supplier-alert"><b>تنبيه: {overdue.length} قسط متأخر</b><span>إجمالي المتأخر: {money(overdue.reduce((n,x)=>n+Math.max(0,Number(x.amount)-Number(x.paid_amount)),0))} جنيه</span></div>}
       <div className="supplier-section"><h3>فواتير الشراء</h3>
         {supplierInvoices.length?supplierInvoices.map(iv=><article className="supplier-invoice-card" key={iv.id}>
