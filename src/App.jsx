@@ -492,6 +492,8 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOverview, setAdminOverview] = useState({ employees: [], invitations: [] });
   const [adminOverviewLoading, setAdminOverviewLoading] = useState(false);
+  const [inviteCreateBusy, setInviteCreateBusy] = useState(false);
+  const [newInviteCode, setNewInviteCode] = useState('');
   const isNativeApp = Capacitor.isNativePlatform() || Boolean(window.__TAURI_INTERNALS__);
   const BACKUP_STORAGE_KEY = 'alhassan_last_full_backup_at';
   const [lastFullBackupAt, setLastFullBackupAt] = useState(() => { try { return localStorage.getItem(BACKUP_STORAGE_KEY) || ''; } catch { return ''; } });
@@ -698,6 +700,35 @@ export default function App() {
     } finally { setSubmitting(false); }
   }
 
+  async function createStaffInvite() {
+    if (inviteCreateBusy) return;
+    setError(''); setNotice(''); setNewInviteCode(''); setInviteCreateBusy(true);
+    try {
+      const { data, error: rpcError } = await supabase.rpc('alhassan_create_staff_invite');
+      if (rpcError) throw rpcError;
+      const code = typeof data === 'string' ? data : data?.code;
+      if (!code) throw new Error('لم يرجع النظام كود الدعوة.');
+      setNewInviteCode(code);
+      setNotice('تم إنشاء كود دعوة جديد. انسخه واحتفظ به؛ لن يظهر مرة أخرى بعد مغادرة الصفحة.');
+      await loadAdminOverview();
+    } catch (err) {
+      const msg = String(err?.message || '');
+      setError(/function .*alhassan_create_staff_invite.*not found|schema cache/i.test(msg)
+        ? 'ميزة إنشاء الدعوات تحتاج تطبيق تحديث قاعدة البيانات المرفق مع هذا الإصلاح.'
+        : /ADMIN_ONLY/i.test(msg) ? 'إنشاء أكواد الدعوة متاح لحساب المدير فقط.' : 'تعذر إنشاء كود الدعوة: ' + msg);
+    } finally { setInviteCreateBusy(false); }
+  }
+
+  async function copyNewInviteCode() {
+    if (!newInviteCode) return;
+    try {
+      await navigator.clipboard.writeText(newInviteCode);
+      setNotice('تم نسخ كود الدعوة.');
+    } catch {
+      setNotice('انسخ الكود يدويًا من المربع الظاهر.');
+    }
+  }
+
   async function loadAdminOverview() {
     setAdminOverviewLoading(true);
     const {data,error:rpcError}=await supabase.rpc('alhassan_admin_staff_overview');
@@ -880,7 +911,7 @@ export default function App() {
       <section className="empty-panel"><div className="section-heading"><div><h2>الشركاء</h2><p>الحسابات المسجلة في النظام.</p></div><button className="refresh-button" onClick={loadAdminOverview}>تحديث</button></div>
         {adminOverviewLoading ? <p>جارٍ تحميل الشركاء...</p> : adminOverview.employees.length ? <div className="data-list">{adminOverview.employees.map((p,i)=><div className="data-row" key={p.id||i}><div><b>{p.full_name||'شريك'}</b><small>{p.email||''}</small></div><span className="status-chip active">شريك</span></div>)}</div> : <p className="muted">لا يوجد شركاء مسجلون حتى الآن.</p>}
       </section>
-      <section className="empty-panel"><div className="section-heading"><div><h2>أكواد الدعوة</h2><p>حالة كل كود محفوظ في قاعدة البيانات.</p></div><button className="refresh-button" onClick={loadAdminOverview}>تحديث الحالة</button></div>
+      <section className="empty-panel"><div className="section-heading"><div><h2>أكواد الدعوة</h2><p>حالة كل كود محفوظ في قاعدة البيانات.</p></div><div className="section-actions"><button type="button" className="primary" onClick={createStaffInvite} disabled={inviteCreateBusy}>{inviteCreateBusy ? "جارٍ إنشاء الكود..." : "＋ إنشاء كود دعوة جديد"}</button><button type="button" className="refresh-button" onClick={loadAdminOverview}>تحديث الحالة</button></div></div>{newInviteCode && <div className="success invite-created-code" dir="rtl"><b>كود الدعوة الجديد (يظهر مرة واحدة):</b><code dir="ltr">{newInviteCode}</code><button type="button" className="refresh-button" onClick={copyNewInviteCode}>نسخ الكود</button></div>}
         {adminOverviewLoading ? <p>جارٍ تحميل الأكواد...</p> : adminOverview.invitations.length ? <div className="data-list">{adminOverview.invitations.map((v,i)=><div className="data-row" key={v.id||i}><div><b>دعوة #{i+1}</b><small>{v.expires_at ? 'تنتهي: '+new Date(v.expires_at).toLocaleString('ar-EG') : 'بلا تاريخ انتهاء'}</small></div><span className={'status-chip '+(v.status==='مستخدم'?'used':v.status==='منتهي'?'expired':'active')}>{v.status}</span></div>)}</div> : <p className="muted">لا توجد أكواد دعوة.</p>}
       </section>
     </>}
