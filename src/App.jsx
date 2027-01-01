@@ -13,7 +13,7 @@ import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, Shi
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const localDate = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); };
-const stockDisplayName = item => [item?.name, item?.size, item?.product_type].filter(Boolean).join(' - ');
+const stockDisplayName = item => { const name=String(item?.name||''); const extra=[item?.size,item?.product_type].filter(value=>value&&!name.includes(String(value))); return [name,...extra].filter(Boolean).join(' - '); };
 const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 }) : null;
