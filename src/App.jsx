@@ -13,7 +13,7 @@ import { LogIn, LogOut, Package, Users, ShoppingCart, Settings, AlertCircle, Shi
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const localDate = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0,10); };
-const stockDisplayName = item => { const name=String(item?.name||''); const extra=[item?.size,item?.product_type].filter(value=>value&&!name.includes(String(value))); return [name,...extra].filter(Boolean).join(' - '); };
+const stockDisplayName = item => { const name=String(item?.name||''); const category=String(item?.category||item?.cat||'').trim(); if(category==='قاعدة ثلاجة'){ const variant=[category,item?.company,item?.size].filter(Boolean).join(' '); return variant||name; } const extra=[item?.size,item?.product_type].filter(value=>value&&!name.includes(String(value))); return [name,...extra].filter(Boolean).join(' - '); };
 const supabase = url && key ? createClient(url, key, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 }) : null;
@@ -47,7 +47,7 @@ function InvoiceWorkspace({ mode }) {
 
   async function loadData() {
     setProblem('');
-    const stockRequest = supabase.from('stock').select('id,name,size,product_type,cat,qty,buy,sell').order('name');
+    const stockRequest = supabase.from('stock').select('id,name,category,company,size,product_type,cat,qty,buy,sell').order('name');
     const partnerRequest = purchase
       ? supabase.from('suppliers').select('id,name,phone').order('name')
       : supabase.from('customers').select('id,name,phone').order('name');
@@ -209,6 +209,7 @@ function InventoryWorkspace({isAdmin=false}) {
   const [variantSizes,setVariantSizes]=useState('');
   const [variantTypes,setVariantTypes]=useState('');
   const [variantBusy,setVariantBusy]=useState(false);
+  const isFridgeBase = String(form.category||'').trim() === 'قاعدة ثلاجة';
   const kinds=[['department','قسم'],['category','تصنيف'],['company','شركة'],['product_type','نوع'],['size','مقاس / سعة'],['model','موديل'],['material','خامة'],['burners','عدد الشعلات'],['finish','تشطيب / سطح']];
   const categoryText=(form.category||'').toLowerCase();
   const isStove=/بوتجاز|غاز|موقد/.test(categoryText);
@@ -217,8 +218,10 @@ function InventoryWorkspace({isAdmin=false}) {
       supabase.from('stock').select('id,name,department,category,product_type,material,company,size,model,specifications,burners,finish,cat,qty,buy,sell').order('name'),
       supabase.from('inventory_options').select('id,kind,department,category,value').order('value')
     ]);
-    if(a.error||b.error){setError(a.error?.message||b.error?.message);return;}
-    setItems(a.data||[]);setOptions(b.data||[]);
+    if(a.error){setError(a.error.message);return;}
+    setItems(a.data||[]);
+    if(b.error){setOptions([]);setError('تم تحميل الأصناف، لكن تعذر تحميل قوائم الاختيار: '+b.error.message);}
+    else setOptions(b.data||[]);
   }
   useEffect(()=>{load();},[]);
   const vals=(kind,dept,cat)=>options.filter(x=>x.kind===kind&&(!x.department||!dept||x.department===dept)&&(!x.category||!cat||x.category===cat)).map(x=>x.value);
@@ -226,12 +229,26 @@ function InventoryWorkspace({isAdmin=false}) {
     setForm(old=>{
       const next={...old,[key]:value};
       if(key!=='name'&&!nameManual){
-        const pieces=[next.company,next.product_type,next.size,next.model,next.material,next.burners,next.finish,next.specifications].filter(Boolean);
-        next.name=pieces.join(' ');
+        const pieces=String(next.category||'').trim()==='قاعدة ثلاجة'
+          ? [next.category,next.company,next.size]
+          : [next.company,next.product_type,next.size,next.model,next.material,next.burners,next.finish,next.specifications];
+        next.name=pieces.filter(Boolean).join(' ');
       }
       return next;
     });
     if(key==='name')setNameManual(true);
+  }
+  async function insertMissingOptions(rows){
+    const {data:current,error:readError}=await supabase.from('inventory_options').select('id,kind,department,category,value');
+    if(readError)throw readError;
+    const known=[...(current||[])];
+    for(const row of rows){
+      const exists=known.some(x=>x.kind===row.kind&&(x.department||null)===(row.department||null)&&(x.category||null)===(row.category||null)&&String(x.value||'').trim()===String(row.value||'').trim());
+      if(exists)continue;
+      const {data,error}=await supabase.from('inventory_options').insert(row).select('id,kind,department,category,value').maybeSingle();
+      if(error){if(error.code==='23505')continue;throw error;}
+      if(data)known.push(data);
+    }
   }
   async function addOption(){
     setError('');setNotice('');
@@ -239,9 +256,11 @@ function InventoryWorkspace({isAdmin=false}) {
     if(optionKind!=='department'&&!optionDepartment.trim())return setError('اختر أو اكتب القسم أولاً.');
     if(['company','product_type','size','model','material','burners','finish'].includes(optionKind)&&!optionCategory.trim())return setError('اختر أو اكتب التصنيف المرتبط أولاً.');
     setBusy(true);
-    const {error:e}=await supabase.from('inventory_options').insert({kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,category:['company','product_type','size','model','material','burners','finish'].includes(optionKind)?optionCategory||null:null,value});
-    setBusy(false);if(e){setError(e.message);return;}
-    setOptionValue('');setNotice('تمت إضافة القيمة للقائمة.');await load();
+    try{
+      await insertMissingOptions([{kind:optionKind,department:optionKind==='department'?null:optionDepartment||null,category:['company','product_type','size','model','material','burners','finish'].includes(optionKind)?optionCategory||null:null,value}]);
+      setOptionValue('');setNotice('تمت إضافة القيمة للقائمة، أو كانت موجودة بالفعل.');await load();
+    }catch(e){setError(e?.message||'تعذر إضافة القيمة للقائمة.');}
+    finally{setBusy(false);}
   }
   async function deleteOption(o){
     const used=items.some(x=>String(x[o.kind]||'')===o.value&&(!o.department||x.department===o.department)&&(!o.category||x.category===o.category));
@@ -252,33 +271,46 @@ function InventoryWorkspace({isAdmin=false}) {
   }
   async function saveItem(e){
     e.preventDefault();setError('');setNotice('');
-    if(!form.name.trim())return setError('اكتب الاسم النهائي للصنف أو اتركه يتكون تلقائيًا من الحقول.');
+    const fridge=String(form.category||'').trim()==='قاعدة ثلاجة';
+    const finalName=fridge?[form.category,form.company,form.size].map(x=>String(x||'').trim()).filter(Boolean).join(' '):String(form.name||'').trim();
+    if(fridge&&(!form.company.trim()||!form.size.trim()))return setError('أدخل الشركة والمقاس أو السعة لإكمال اسم قاعدة الثلاجة.');
+    if(!finalName)return setError('اكتب الاسم النهائي للصنف أو اتركه يتكون تلقائيًا من الحقول.');
     const qty=Number(form.qty||0);
     if(!Number.isInteger(qty)||qty<0)return setError('الكمية يجب أن تكون صفرًا أو عددًا صحيحًا موجبًا.');
     setBusy(true);
-    const payload={
-      name:form.name.trim(),department:form.department.trim()||null,category:form.category.trim()||null,
-      product_type:form.product_type.trim()||null,material:form.material.trim()||null,company:form.company.trim()||null,
-      size:form.size.trim()||null,model:form.model.trim()||null,specifications:form.specifications.trim()||null,
-      burners:form.burners.trim()||null,finish:form.finish.trim()||null,
-      cat:form.category.trim()||form.department.trim()||'عام',qty,
-      buy:form.buy===''?null:Number(form.buy),sell:form.sell===''?null:Number(form.sell)
-    };
-    const result=editing?await supabase.from('stock').update(payload).eq('id',editing):await supabase.from('stock').insert(payload);
-    if(result.error){setBusy(false);setError(result.error.message);return;}
-    const optionRows=[
-      ['department',payload.department,null],['category',payload.category,payload.department],
-      ['company',payload.company,payload.department],['product_type',payload.product_type,payload.department],
-      ['size',payload.size,payload.department],['model',payload.model,payload.department],
-      ['material',payload.material,payload.department],['burners',payload.burners,payload.department],
-      ['finish',payload.finish,payload.department]
-    ].filter(([,value])=>value).map(([kind,value,department])=>({kind,value,department:department||null,category:['company','product_type','size','model','material','burners','finish'].includes(kind)?payload.category:null}));
-    if(optionRows.length){
-      const {error:optionError}=await supabase.from('inventory_options').upsert(optionRows,{onConflict:'kind,department,value',ignoreDuplicates:true});
-      if(optionError){setBusy(false);setError('تم حفظ الصنف، لكن تعذر تحديث القوائم: '+optionError.message);await load();return;}
-    }
-    setBusy(false);
-    setForm(emptyForm);setNameManual(false);setEditing(null);setNotice('تم حفظ الصنف.');await load();
+    try{
+      const payload={
+        name:finalName,department:form.department.trim()||null,category:form.category.trim()||null,
+        product_type:fridge?null:form.product_type.trim()||null,material:fridge?null:form.material.trim()||null,company:form.company.trim()||null,
+        size:form.size.trim()||null,model:fridge?null:form.model.trim()||null,specifications:fridge?null:form.specifications.trim()||null,
+        burners:fridge?null:form.burners.trim()||null,finish:fridge?null:form.finish.trim()||null,
+        cat:form.category.trim()||form.department.trim()||'عام',qty,
+        buy:form.buy===''?null:Number(form.buy),sell:form.sell===''?null:Number(form.sell)
+      };
+      const {data:existing,error:readError}=await supabase.from('stock').select('id,name,department,category,company,size').eq('department',payload.department);
+      if(readError)throw readError;
+      const norm=value=>String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
+      const duplicate=(existing||[]).find(x=>String(x.id)!==String(editing)&&(
+        fridge
+          ? norm(x.category||x.cat)==='قاعدة ثلاجة'&&norm(x.company)===norm(payload.company)&&norm(x.size)===norm(payload.size)
+          : norm(x.name)===norm(payload.name)
+      ));
+      if(duplicate)return setError('هذا الصنف مسجل بالفعل في المخزون: '+(duplicate.name||finalName)+'. لم يتم حفظ نسخة مكررة.');
+      const result=editing
+        ? await supabase.from('stock').update(payload).eq('id',editing)
+        : await supabase.from('stock').insert(payload);
+      if(result.error)throw result.error;
+      const optionRows=[
+        ['department',payload.department,null],['category',payload.category,payload.department],
+        ['company',payload.company,payload.department],['product_type',payload.product_type,payload.department],
+        ['size',payload.size,payload.department],['model',payload.model,payload.department],
+        ['material',payload.material,payload.department],['burners',payload.burners,payload.department],
+        ['finish',payload.finish,payload.department]
+      ].filter(([,value])=>value).map(([kind,value,department])=>({kind,value,department:department||null,category:['company','product_type','size','model','material','burners','finish'].includes(kind)?payload.category:null}));
+      if(optionRows.length)await insertMissingOptions(optionRows);
+      setForm(emptyForm);setNameManual(false);setEditing(null);setNotice(editing?'تم تعديل الصنف بنجاح.':'تم حفظ الصنف بنجاح.');await load();
+    }catch(err){setError(err?.message||'تعذر حفظ الصنف.');}
+    finally{setBusy(false);}
   }
 
   const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\s+/g,' ').trim().toLocaleLowerCase('ar');
@@ -303,8 +335,7 @@ function InventoryWorkspace({isAdmin=false}) {
       const {error:insertError}=await supabase.from('stock').insert(rows);
       if(insertError)throw insertError;
       const optionRows=[...sizes.map(value=>({kind:'size',department,category:category||null,value})),...types.map(value=>({kind:'product_type',department,category:category||null,value}))];
-      const {error:optionError}=await supabase.from('inventory_options').upsert(optionRows,{onConflict:'kind,department,value',ignoreDuplicates:true});
-      if(optionError)throw optionError;
+      await insertMissingOptions(optionRows);
       setNotice('تم إنشاء '+additions.length+' صنف مستقل. كل صنف يبدأ بكمية صفر وأسعار فارغة، ويمكن تعديل بياناته منفصلًا.');
       setVariantSizes('');setVariantTypes('');await load();
     }catch(err){setError(err?.message||'تعذر إنشاء تركيبات المنتج.');}
@@ -373,8 +404,28 @@ function InventoryWorkspace({isAdmin=false}) {
     finally{setImportBusy(false);}
   }
   function editItem(x){
-    setEditing(x.id);setNameManual(true);
-    setForm({name:x.name||'',department:x.department||'',category:x.category||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
+    setEditing(x.id);setNameManual(String(x.category||x.cat||'').trim()!=='قاعدة ثلاجة');
+    setForm({name:x.name||'',department:x.department||'',category:x.category||x.cat||'',company:x.company||'',product_type:x.product_type||'',size:x.size||'',model:x.model||'',material:x.material||'',burners:x.burners||'',finish:x.finish||'',specifications:x.specifications||'',qty:String(x.qty??0),buy:x.buy==null?'':String(x.buy),sell:x.sell==null?'':String(x.sell)});
+    setError('');setNotice('');
+  }
+  async function deleteItem(x){
+    setError('');setNotice('');
+    if(!window.confirm('تأكيد حذف الصنف «'+(x.name||'')+'»؟ لن يتم حذف أي فاتورة.'))return;
+    setBusy(true);
+    try{
+      const [purchaseRefs,saleRefs]=await Promise.all([
+        supabase.from('purchase_items').select('id').eq('stock_id',x.id).limit(1),
+        supabase.from('sale_items').select('id').eq('stock_id',x.id).limit(1)
+      ]);
+      if(purchaseRefs.error)throw new Error('تعذر التحقق من فواتير الشراء: '+purchaseRefs.error.message);
+      if(saleRefs.error)throw new Error('تعذر التحقق من فواتير البيع: '+saleRefs.error.message);
+      if((purchaseRefs.data||[]).length||(saleRefs.data||[]).length)throw new Error('لا يمكن حذف الصنف لأنه مرتبط بفاتورة شراء أو بيع.');
+      if(Number(x.qty||0)!==0)throw new Error('لا يمكن حذف صنف كميته ليست صفرًا. صفّر الكمية بعد مراجعتها أولًا.');
+      const {error:deleteError}=await supabase.from('stock').delete().eq('id',x.id);
+      if(deleteError)throw deleteError;
+      setNotice('تم حذف الصنف.');await load();
+    }catch(err){setError(err?.message||'تعذر حذف الصنف.');}
+    finally{setBusy(false);}
   }
   const fields=[['company','الشركة'],['product_type','النوع'],['size','المقاس أو السعة'],['model','الموديل'],['material','الخامة'],['burners','عدد الشعلات'],['finish','التشطيب / السطح'],['specifications','مواصفات إضافية']];
   const departments=['أجهزة كهربائية','أدوات منزلية','مفروشات','غير مصنف'];
@@ -421,17 +472,17 @@ function InventoryWorkspace({isAdmin=false}) {
       <div className="inventory-form-grid">
         <label>القسم<input list="form-departments" value={form.department} onChange={e=>changeField('department',e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="form-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>
         <label>التصنيف<input list="form-categories" value={form.category} onChange={e=>changeField('category',e.target.value)} placeholder="اختر أو اكتب تصنيفًا"/><datalist id="form-categories">{vals('category',form.department).map(v=><option key={v}>{v}</option>)}</datalist></label>
-        {fields.map(([key,label])=><label key={key}>{label}<input list={'form-'+key} value={form[key]} onChange={e=>changeField(key,e.target.value)} placeholder={'اختر أو اكتب '+label}/><datalist id={'form-'+key}>{vals(key,form.department,form.category).map(v=><option key={v}>{v}</option>)}</datalist></label>)}
+        {fields.filter(([key])=>!isFridgeBase||['company','size'].includes(key)).map(([key,label])=><label key={key}>{label}<input list={'form-'+key} value={form[key]} onChange={e=>changeField(key,e.target.value)} placeholder={'اختر أو اكتب '+label}/><datalist id={'form-'+key}>{vals(key,form.department,form.category).map(v=><option key={v}>{v}</option>)}</datalist></label>)}
         <label>الكمية<input type="number" min="0" step="1" value={form.qty} onChange={e=>changeField('qty',e.target.value)}/></label>
         <label>سعر الشراء (اختياري)<input type="number" min="0" step="0.01" value={form.buy} onChange={e=>changeField('buy',e.target.value)} placeholder="يمكن تركه فارغًا"/></label>
         <label>سعر البيع (اختياري)<input type="number" min="0" step="0.01" value={form.sell} onChange={e=>changeField('sell',e.target.value)} placeholder="يمكن تركه فارغًا"/></label>
       </div>
-      <label className="final-product-name">الاسم النهائي للصنف — يتكون تلقائيًا ويمكن تعديله<input value={form.name} onChange={e=>changeField('name',e.target.value)} placeholder="سيتم تكوين الاسم من الحقول السابقة"/></label>
+      {isFridgeBase?<p className="final-product-name">الاسم النهائي تلقائيًا: <b>{[form.category,form.company,form.size].filter(Boolean).join(' ')||'أدخل الشركة والمقاس'}</b></p>:<label className="final-product-name">الاسم النهائي للصنف — يتكون تلقائيًا ويمكن تعديله<input value={form.name} onChange={e=>changeField('name',e.target.value)} placeholder="سيتم تكوين الاسم من الحقول السابقة"/></label>}
       <div className="inventory-actions"><button className="primary" disabled={busy}>{busy?'جارٍ الحفظ...':editing?'حفظ التعديل':'حفظ الصنف'}</button>{editing&&<button type="button" className="refresh-button" onClick={()=>{setEditing(null);setForm(emptyForm);setNameManual(false);}}>إلغاء التعديل</button>}</div>
     </form>
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     <div className="section-heading inventory-list-heading"><div><h3>أصناف {activeDepartment}</h3><p>{filteredItems.length} صنف</p></div><button type="button" className="primary" onClick={()=>{setEditing(null);setForm({...emptyForm,department:activeDepartment==='غير مصنف'?'':activeDepartment});setNameManual(false);}}>+ إضافة صنف</button></div>
-    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{stockDisplayName(x)}</b><small>{[x.category||x.cat,x.company,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<button className="refresh-button" onClick={()=>editItem(x)}>تعديل</button>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
+    <div className="data-list">{filteredItems.length?filteredItems.map(x=><div className="data-row" key={x.id}><div><b>{stockDisplayName(x)}</b><small>{[x.category||x.cat,x.company,x.model,x.material,x.burners,x.finish,x.specifications].filter(Boolean).join(' · ')} | الكمية: {x.qty} | شراء: {x.buy??'غير محدد'} | بيع: {x.sell??'غير محدد'}</small></div><div className="inventory-actions">{isAdmin&&<><button type="button" className="refresh-button" onClick={()=>editItem(x)}>تعديل</button><button type="button" className="refresh-button" disabled={busy} onClick={()=>deleteItem(x)}>حذف</button></>}</div></div>):<p className="muted">لا توجد أصناف في هذا القسم حسب البحث الحالي.</p>}</div>
   </section>;
 }
 
