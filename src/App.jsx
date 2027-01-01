@@ -281,8 +281,8 @@ function InventoryWorkspace({isAdmin=false}) {
     setForm(emptyForm);setNameManual(false);setEditing(null);setNotice('تم حفظ الصنف.');await load();
   }
 
-  const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\\s+/g,' ').trim().toLocaleLowerCase('ar');
-  const parseVariantValues = value => [...new Set(String(value||'').split(/[\\n,،;；|]+/).map(x=>x.trim()).filter(Boolean))];
+  const normalizeProductName = value => String(value||'').normalize('NFKC').replace(/[ـ]/g,'').replace(/\s+/g,' ').trim().toLocaleLowerCase('ar');
+  const parseVariantValues = value => [...new Set(String(value||'').split(/[\n,،;；|]+/).map(x=>x.trim()).filter(Boolean))];
   async function createVariantCombinations(){
     setError('');setNotice('');
     const baseName=variantBaseName.trim(),department=variantDepartment.trim(),category=variantCategory.trim();
@@ -342,7 +342,7 @@ function InventoryWorkspace({isAdmin=false}) {
     const existing=new Set(items.filter(x=>(x.department||'غير مصنف')===importDepartment.trim()&&(x.category||x.cat||'')===importCategory.trim()).map(x=>normalizeProductName(x.name)));
     const additions=[...unique.entries()].filter(([key])=>!existing.has(key)).map(([,name])=>name);
     const ignored=cleaned.length-unique.size + (unique.size-additions.length);
-    setImportPreview({additions,ignored,totalLines:importText.split(/\\r?\\n/).length});
+    setImportPreview({additions,ignored,totalLines:importText.split(/\r?\n/).length});
   }
   async function confirmImport(){
     if(!importPreview||!importPreview.additions.length)return;
