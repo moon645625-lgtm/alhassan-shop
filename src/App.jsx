@@ -477,7 +477,6 @@ function InventoryWorkspace({isAdmin=false}) {
       {['company','product_type','size','model','material','burners','finish'].includes(optionKind)&&<label>التصنيف<input list="catalog-categories" value={optionCategory} onChange={e=>setOptionCategory(e.target.value)} placeholder="اختر أو اكتب التصنيف"/><datalist id="catalog-categories">{vals('category',optionDepartment).map(v=><option key={v}>{v}</option>)}</datalist></label>}
       <label>القيمة الجديدة<input value={optionValue} onChange={e=>setOptionValue(e.target.value)} placeholder="اكتب أي قيمة"/></label><button className="primary" disabled={busy} onClick={addOption}>إضافة للقائمة</button>
     </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(k=>k[0]===o.kind)?.[1]||o.kind}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div></details>
-    </details>
     <form className="inventory-product-form" onSubmit={saveItem}><h3>{editing?'تعديل بيانات الصنف':'إضافة صنف جديد'}</h3>
       <div className="inventory-form-grid">
         <label>القسم<input list="form-departments" value={form.department} onChange={e=>changeField('department',e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="form-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>
