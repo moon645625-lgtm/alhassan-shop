@@ -554,3 +554,15 @@ input[type="number"] {
 .variant-builder textarea{width:100%;resize:vertical}
 .variant-builder>small{display:block;margin-top:10px;color:#64748b}
 @media(max-width:650px){.stock-picker-list{max-height:220px}.stock-picker-option{padding:11px 9px}}
+
+
+/* Unified in-app update notice for Android, desktop and PWA */
+.app-update-notice{position:fixed;z-index:10000;top:12px;left:12px;right:12px;max-width:720px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 16px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff;color:#172554;box-shadow:0 12px 32px #0f172a26;direction:rtl}
+.app-update-copy{display:grid;gap:3px;min-width:0}
+.app-update-copy strong{font-size:14px;font-weight:800}
+.app-update-copy span{font-size:12px;line-height:1.6;color:#475569}
+.app-update-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.app-update-actions button{border:0;border-radius:9px;padding:9px 13px;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.app-update-now{background:#1d4ed8;color:#fff}
+.app-update-later{background:#dbeafe;color:#1e40af}
+@media(max-width:520px){.app-update-notice{top:8px;left:8px;right:8px;gap:8px;padding:11px}.app-update-copy strong{font-size:13px}.app-update-copy span{font-size:11px}.app-update-actions{gap:5px}.app-update-actions button{padding:9px 10px;font-size:11px}}
