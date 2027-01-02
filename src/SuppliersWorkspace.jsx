@@ -34,10 +34,21 @@ export default function SuppliersWorkspace({supabase}){
       supabase.from('supplier_payments').select('id,supplier_id,purchase_invoice_id,amount,note,paid_at,created_at').order('paid_at',{ascending:false}),
       supabase.from('supplier_installments').select('id,purchase_invoice_id,supplier_id,n,amount,due_date,paid_amount,done').order('due_date')
     ]);
-    const err=s.error||i.error||it.error||p.error||sch.error;
-    if(err){setError(err.message);return;}
-    setSuppliers(s.data||[]);setInvoices(i.data||[]);setItems(it.data||[]);setPayments(p.data||[]);setInstallments(sch.data||[]);
-    if(!selected&&s.data?.length)setSelected(String(s.data[0].id));
+    // Keep supplier selection independent from auxiliary account queries.
+    if(s.error){
+      setSuppliers([]);
+      setError('تعذر تحميل أسماء الموردين: '+s.error.message);
+      return;
+    }
+    const supplierRows=s.data||[];
+    setSuppliers(supplierRows);
+    if(!selected&&supplierRows.length)setSelected(String(supplierRows[0].id));
+    setInvoices(i.error?[]:(i.data||[]));
+    setItems(it.error?[]:(it.data||[]));
+    setPayments(p.error?[]:(p.data||[]));
+    setInstallments(sch.error?[]:(sch.data||[]));
+    const auxiliaryError=i.error||it.error||p.error||sch.error;
+    if(auxiliaryError)setError('تم تحميل الموردين، لكن تعذر تحميل بعض تفاصيل الحساب: '+auxiliaryError.message);
   }
   useEffect(()=>{load();},[]);
   const selectedSupplier=suppliers.find(x=>String(x.id)===String(selected));
