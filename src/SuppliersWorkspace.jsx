@@ -23,6 +23,7 @@ export default function SuppliersWorkspace({supabase}){
   const [supplierName,setSupplierName]=useState('');
   const [supplierPhone,setSupplierPhone]=useState('');
   const [openingBalance,setOpeningBalance]=useState('0');
+  const [openingBalanceSupported,setOpeningBalanceSupported]=useState(true);
   const [savingOpeningBalance,setSavingOpeningBalance]=useState(false);
 
   async function load(){
@@ -34,14 +35,23 @@ export default function SuppliersWorkspace({supabase}){
       supabase.from('supplier_payments').select('id,supplier_id,purchase_invoice_id,amount,note,paid_at,created_at').order('paid_at',{ascending:false}),
       supabase.from('supplier_installments').select('id,purchase_invoice_id,supplier_id,n,amount,due_date,paid_amount,done').order('due_date')
     ]);
-    // Keep supplier selection independent from auxiliary account queries.
+    // Older databases may not yet have opening_balance. Retry the core supplier
+    // list without that optional field so this schema mismatch cannot hide names.
+    let supplierResult=s;
     if(s.error){
+      supplierResult=await supabase.from('suppliers').select('id,name,phone,created_at').order('name');
+      setOpeningBalanceSupported(false);
+    } else {
+      setOpeningBalanceSupported(true);
+    }
+    if(supplierResult.error){
       setSuppliers([]);
-      setError('تعذر تحميل أسماء الموردين: '+s.error.message);
+      setError('تعذر تحميل أسماء الموردين: '+supplierResult.error.message);
       return;
     }
-    const supplierRows=s.data||[];
+    const supplierRows=(supplierResult.data||[]).map(row=>({...row,opening_balance:Number(row.opening_balance||0)}));
     setSuppliers(supplierRows);
+    if(s.error&&!supplierResult.error)setNotice('تم تحميل الموردين. حقل الرصيد السابق غير موجود في قاعدة البيانات الحالية، لذلك تم إيقافه مؤقتًا دون التأثير على أسماء الموردين أو الفواتير.');
     if(!selected&&supplierRows.length)setSelected(String(supplierRows[0].id));
     setInvoices(i.error?[]:(i.data||[]));
     setItems(it.error?[]:(it.data||[]));
@@ -70,7 +80,10 @@ export default function SuppliersWorkspace({supabase}){
     e.preventDefault();setError('');setNotice('');
     if(!supplierName.trim())return setError('اكتب اسم المورد.');
     setBusy(true);
-    const {data,error}=await supabase.from('suppliers').insert({name:supplierName.trim(),phone:supplierPhone.trim()||null,opening_balance:0}).select('id,name,phone,opening_balance,created_at').single();
+    const supplierPayload={name:supplierName.trim(),phone:supplierPhone.trim()||null};
+    if(openingBalanceSupported)supplierPayload.opening_balance=0;
+    const supplierSelect=openingBalanceSupported?'id,name,phone,opening_balance,created_at':'id,name,phone,created_at';
+    const {data,error}=await supabase.from('suppliers').insert(supplierPayload).select(supplierSelect).single();
     setBusy(false);
     if(error){setError(error.message);return;}
     setSuppliers(old=>[...old,data].sort((a,b)=>a.name.localeCompare(b.name,'ar')));
@@ -79,6 +92,7 @@ export default function SuppliersWorkspace({supabase}){
 
   async function saveOpeningBalance(e){
     e.preventDefault();setError('');setNotice('');
+    if(!openingBalanceSupported)return setError('حقل الرصيد السابق غير موجود في قاعدة البيانات الحالية. لم يتم حفظ أي تغيير.');
     const value=Number(openingBalance);
     if(!Number.isFinite(value)||value<0)return setError('الرصيد السابق يجب أن يكون صفرًا أو مبلغًا موجبًا.');
     setSavingOpeningBalance(true);
@@ -129,7 +143,7 @@ export default function SuppliersWorkspace({supabase}){
     {error&&<div className="error">{error}</div>}{notice&&<div className="success">{notice}</div>}
     {!selectedSupplier?<p className="muted">اختر موردًا أو أضف موردًا جديدًا لعرض حسابه.</p>:<>
       <h3 className="supplier-name">{selectedSupplier.name} {selectedSupplier.phone&&<small> · {selectedSupplier.phone}</small>}</h3>
-      <form className="supplier-form" onSubmit={saveOpeningBalance}><label>الرصيد السابق المستقل (لا يدخل في تكلفة الفواتير)<input type="number" min="0" step="0.01" value={openingBalance} onChange={e=>setOpeningBalance(e.target.value)}/></label><button className="primary" disabled={savingOpeningBalance}>{savingOpeningBalance?'جارٍ الحفظ...':'حفظ الرصيد السابق'}</button></form>
+      {openingBalanceSupported?<form className="supplier-form" onSubmit={saveOpeningBalance}><label>الرصيد السابق المستقل (لا يدخل في تكلفة الفواتير)<input type="number" min="0" step="0.01" value={openingBalance} onChange={e=>setOpeningBalance(e.target.value)}/></label><button className="primary" disabled={savingOpeningBalance}>{savingOpeningBalance?'جارٍ الحفظ...':'حفظ الرصيد السابق'}</button></form>:<p className="muted">الرصيد السابق غير متاح حاليًا لأن عموده غير موجود في قاعدة البيانات؛ تم إبقاء حسابات الموردين والفواتير متاحة.</p>}
       <div className="supplier-totals"><div><span>إجمالي المشتريات</span><b>{money(totals.purchased)} ج</b></div><div><span>إجمالي المدفوع على الفواتير</span><b>{money(totals.paid)} ج</b></div><div><span>متبقي الفواتير</span><b>{money(totals.remaining)} ج</b></div><div><span>الرصيد السابق</span><b>{money(totals.opening)} ج</b></div><div><span>إجمالي المستحق للمورد</span><b>{money(totals.totalDue)} ج</b></div></div>
       {overdue.length>0&&<div className="supplier-alert"><b>تنبيه: {overdue.length} قسط متأخر</b><span>إجمالي المتأخر: {money(overdue.reduce((n,x)=>n+Math.max(0,Number(x.amount)-Number(x.paid_amount)),0))} جنيه</span></div>}
       <div className="supplier-section"><h3>فواتير الشراء</h3>
