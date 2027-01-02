@@ -466,6 +466,7 @@ function InventoryWorkspace({isAdmin=false}) {
         <div className="inventory-actions"><button type="button" className="primary" disabled={importBusy||!importPreview.additions.length} onClick={confirmImport}>{importBusy?'جارٍ الاستيراد...':'تأكيد الاستيراد وحفظ الأصناف'}</button><button type="button" className="refresh-button" disabled={importBusy} onClick={()=>setImportPreview(null)}>إلغاء المعاينة</button></div>
       </div>}
     </section>}
+    </details>
     <div className="inventory-tabs" role="tablist">{departments.map(dept=><button type="button" key={dept} className={activeDepartment===dept?'active':''} onClick={()=>{setActiveDepartment(dept);setCategoryFilter('');}}>{dept}</button>)}</div>
     <div className="inventory-filters">
       <label>بحث في الأصناف<input value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder="ابحث بالاسم أو الشركة أو الموديل..."/></label>
