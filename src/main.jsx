@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar } from '@capacitor/status-bar';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import UpdatePrompt from './UpdatePrompt.jsx';
 import './style.css';
 
 class AppErrorBoundary extends React.Component {
@@ -81,5 +82,5 @@ window.addEventListener('unhandledrejection', (event) => {
   console.error('Alhassan unhandled promise rejection:', event.reason);
 });
 createRoot(document.getElementById('root')).render(
-  <React.StrictMode><AppErrorBoundary><App /></AppErrorBoundary></React.StrictMode>
+  <React.StrictMode><><AppErrorBoundary><App /></AppErrorBoundary><UpdatePrompt /></></React.StrictMode>
 );
