@@ -307,8 +307,15 @@ function InventoryWorkspace({isAdmin=false}) {
         ['material',payload.material,payload.department],['burners',payload.burners,payload.department],
         ['finish',payload.finish,payload.department]
       ].filter(([,value])=>value).map(([kind,value,department])=>({kind,value,department:department||null,category:['company','product_type','size','model','material','burners','finish'].includes(kind)?payload.category:null}));
-      if(optionRows.length)await insertMissingOptions(optionRows);
-      setForm(emptyForm);setNameManual(false);setEditing(null);setNotice(editing?'تم تعديل الصنف بنجاح.':'تم حفظ الصنف بنجاح.');await load();
+      // Saving the stock row is the primary operation. Auxiliary dropdown values
+      // must never make a successful stock save look like a failed save.
+      setForm(emptyForm);setNameManual(false);setEditing(null);
+      setNotice(editing?'تم تعديل الصنف بنجاح.':'تم حفظ الصنف بنجاح.');
+      if(optionRows.length){
+        try{await insertMissingOptions(optionRows);}
+        catch(optionErr){setNotice((editing?'تم تعديل الصنف بنجاح.':'تم حفظ الصنف بنجاح.')+' لكن تعذر تحديث بعض قوائم الاختيار؛ يمكنك استخدامها وكتابتها يدويًا.');}
+      }
+      await load();
     }catch(err){setError(err?.message||'تعذر حفظ الصنف.');}
     finally{setBusy(false);}
   }
@@ -439,7 +446,9 @@ function InventoryWorkspace({isAdmin=false}) {
   });
   return <section className="empty-panel inventory-workspace">
     <div className="section-heading"><div><h2>إدارة المخزون والأصناف</h2><p>الحقول مفتوحة للكتابة، ويمكن إضافة أي قيمة جديدة دون التقيد بقائمة جاهزة.</p></div><button className="refresh-button" onClick={load}>تحديث</button></div>
-    <div className="inventory-import-toolbar"><button type="button" className="primary" onClick={()=>{setShowImport(v=>!v);setImportPreview(null);setImportDepartment(activeDepartment==='غير مصنف'?'غير مصنف':activeDepartment);setImportCategory('');setError('');}}>{showImport?'إغلاق الاستيراد':'استيراد أسماء منتجات'}</button><button type="button" className="refresh-button" onClick={()=>{setShowVariantBuilder(v=>!v);setVariantDepartment(activeDepartment==='غير مصنف'?'':activeDepartment);setError('');}}>{showVariantBuilder?'إغلاق إضافة المقاسات والأنواع':'إضافة منتج بمقاسات وأنواع'}</button></div>
+    <details className="inventory-tools-details">
+      <summary>أدوات إضافية للمخزون (استيراد الأصناف وإنشاء المقاسات)</summary>
+      <div className="inventory-import-toolbar"><button type="button" className="primary" onClick={()=>{setShowImport(v=>!v);setImportPreview(null);setImportDepartment(activeDepartment==='غير مصنف'?'غير مصنف':activeDepartment);setImportCategory('');setError('');}}>{showImport?'إغلاق الاستيراد':'استيراد أسماء منتجات'}</button><button type="button" className="refresh-button" onClick={()=>{setShowVariantBuilder(v=>!v);setVariantDepartment(activeDepartment==='غير مصنف'?'':activeDepartment);setError('');}}>{showVariantBuilder?'إغلاق إضافة المقاسات والأنواع':'إضافة منتج بمقاسات وأنواع'}</button></div>
     {showVariantBuilder&&<section className="inventory-option-panel variant-builder"><h3>إنشاء أصناف مستقلة من منتج واحد</h3><p className="muted">اكتب الاسم الأساسي، ثم المقاسات والأنواع مفصولة بفواصل. سيتم إنشاء كل تركيبة مرة واحدة، ولن تتغير التركيبات القديمة عند إضافة مقاس أو نوع جديد لاحقًا.</p><div className="inventory-form-grid"><label>الاسم الأساسي<input value={variantBaseName} onChange={e=>setVariantBaseName(e.target.value)} placeholder="مثال: قاعدة ثلاجة"/></label><label>القسم<input value={variantDepartment} onChange={e=>setVariantDepartment(e.target.value)} placeholder="أدوات منزلية"/></label><label>التصنيف (اختياري)<input value={variantCategory} onChange={e=>setVariantCategory(e.target.value)} placeholder="مثال: قواعد ثلاجات"/></label><label>المقاسات<textarea rows="3" value={variantSizes} onChange={e=>setVariantSizes(e.target.value)} placeholder={'60، 70، 80'}/></label><label>الأنواع<textarea rows="3" value={variantTypes} onChange={e=>setVariantTypes(e.target.value)} placeholder={'بلاستيك، معدن بعجل، معدن من غير عجل'}/></label></div><small>عدد التركيبات قبل استبعاد الموجود: {parseVariantValues(variantSizes).length*parseVariantValues(variantTypes).length}</small><div className="inventory-actions"><button type="button" className="primary" disabled={variantBusy} onClick={createVariantCombinations}>{variantBusy?'جارٍ إنشاء الأصناف...':'إنشاء التركيبات في المخزون'}</button></div></section>}
     {showImport&&<section className="inventory-option-panel inventory-import-panel">
       <h3>استيراد أسماء منتجات من قائمة</h3>
@@ -457,17 +466,18 @@ function InventoryWorkspace({isAdmin=false}) {
         <div className="inventory-actions"><button type="button" className="primary" disabled={importBusy||!importPreview.additions.length} onClick={confirmImport}>{importBusy?'جارٍ الاستيراد...':'تأكيد الاستيراد وحفظ الأصناف'}</button><button type="button" className="refresh-button" disabled={importBusy} onClick={()=>setImportPreview(null)}>إلغاء المعاينة</button></div>
       </div>}
     </section>}
+    </details>
     <div className="inventory-tabs" role="tablist">{departments.map(dept=><button type="button" key={dept} className={activeDepartment===dept?'active':''} onClick={()=>{setActiveDepartment(dept);setCategoryFilter('');}}>{dept}</button>)}</div>
     <div className="inventory-filters">
       <label>بحث في الأصناف<input value={searchText} onChange={e=>setSearchText(e.target.value)} placeholder="ابحث بالاسم أو الشركة أو الموديل..."/></label>
       <label>التصنيف<select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}><option value="">كل التصنيفات</option>{categories.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
     </div>
-    <div className="inventory-option-panel"><h3>إدارة القوائم والقوالب</h3><div className="inventory-option-form">
+    <details className="inventory-tools-details inventory-catalog-details"><summary>إدارة القوائم المنسدلة (الأقسام والتصنيفات والشركات والمقاسات)</summary><div className="inventory-option-panel"><h3>إدارة القوائم والقوالب</h3><div className="inventory-option-form">
       <label>نوع القيمة<select value={optionKind} onChange={e=>setOptionKind(e.target.value)}>{kinds.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
       {optionKind!=='department'&&<label>القسم<input list="catalog-departments" value={optionDepartment} onChange={e=>setOptionDepartment(e.target.value)} placeholder="اختر أو اكتب القسم"/><datalist id="catalog-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>}
       {['company','product_type','size','model','material','burners','finish'].includes(optionKind)&&<label>التصنيف<input list="catalog-categories" value={optionCategory} onChange={e=>setOptionCategory(e.target.value)} placeholder="اختر أو اكتب التصنيف"/><datalist id="catalog-categories">{vals('category',optionDepartment).map(v=><option key={v}>{v}</option>)}</datalist></label>}
       <label>القيمة الجديدة<input value={optionValue} onChange={e=>setOptionValue(e.target.value)} placeholder="اكتب أي قيمة"/></label><button className="primary" disabled={busy} onClick={addOption}>إضافة للقائمة</button>
-    </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(k=>k[0]===o.kind)?.[1]||o.kind}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div>
+    </div><div className="inventory-option-list">{options.map(o=><div className="inventory-chip" key={o.id}><span>{kinds.find(k=>k[0]===o.kind)?.[1]||o.kind}: {o.value}</span><button type="button" onClick={()=>deleteOption(o)}>حذف</button></div>)}</div></div></details>
     <form className="inventory-product-form" onSubmit={saveItem}><h3>{editing?'تعديل بيانات الصنف':'إضافة صنف جديد'}</h3>
       <div className="inventory-form-grid">
         <label>القسم<input list="form-departments" value={form.department} onChange={e=>changeField('department',e.target.value)} placeholder="اختر أو اكتب قسمًا"/><datalist id="form-departments">{vals('department').map(v=><option key={v}>{v}</option>)}</datalist></label>
